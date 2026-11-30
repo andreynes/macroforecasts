@@ -62,19 +62,30 @@
 <div class="gdp-section">Промышленное производство</div>
 <div class="row g-4">
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
-    <h5 class="card-title mb-1">Индекс промпроизводства с исключением сезонности, 2023 = 100</h5>
-    <div class="small text-muted mb-2">Росстат, последние 4 года.</div>
-    <div id="chIppSa" class="chart"></div>
-  </div></div></div>
-  <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Промпроизводство, % г/г</h5>
     <div class="small text-muted mb-2">Росстат, с 2021 года.</div>
     <div id="chIppYoy" class="chart"></div>
   </div></div></div>
-  <div class="col-12"><div class="card glass shadow-soft h-100"><div class="card-body">
+  <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1">Индекс промпроизводства с исключением сезонности, январь 2021 = 100</h5>
+    <div class="small text-muted mb-2" id="ippSaSub">Цепочка из % м/м с исключением сезонности Росстата.</div>
+    <div id="chIppSa" class="chart"></div>
+  </div></div></div>
+  <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Промпроизводство по видам деятельности, % г/г</h5>
     <div class="small text-muted mb-2">Росстат, последние 6 месяцев; добычу нефти и газа Росстат не раскрывает.</div>
     <div class="table-responsive mt-2"><table class="table table-dark table-sm mb-0 gdp-heat" id="tbIpp"></table></div>
+  </div></div></div>
+  <div class="col-xl-6" id="ippDetCol"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <div class="btn-group btn-group-sm flex-wrap mb-2" id="ippDetBtns" role="group">
+      <button type="button" class="btn btn-outline-light" data-v="trends">Тренды</button>
+      <button type="button" class="btn btn-outline-light" data-v="manuf">Подотрасли</button>
+      <button type="button" class="btn btn-outline-light" data-v="contrib">Вклады м/м</button>
+      <button type="button" class="btn btn-outline-light" data-v="split">Г/г по разделам</button>
+    </div>
+    <h5 class="card-title mb-1" id="ippDetTitle"></h5>
+    <div class="small text-muted mb-2" id="ippDetSub"></div>
+    <div id="chIppDet" class="chart"></div>
   </div></div></div>
 </div>
 
@@ -242,6 +253,66 @@
     $('gapCbr').innerHTML = cbrNote;
   }
 
+  // промпроизводство подробно: четыре вида на одном графике, переключаются кнопками
+  function ippDetail(X) {
+    if (!X) { $('ippDetCol').hidden = true; return; }
+    const ax = { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80 };
+    const V = {
+      trends() {
+        const T = X.trends, names = Object.keys(T), n = names.length, ann = [], tr = [], lay = { showlegend: false, height: 640, hovermode: 'x' };
+        names.forEach((k, i) => {
+          const t = T[k], x = t.months.map(mlab), c = PAL[[0, 1, 3][i] ?? i], ax = i ? String(i + 1) : '';
+          const top = 1 - i / n, bot = 1 - (i + 1) / n + 0.07;
+          tr.push(line(k, x, t.sa.map(v => v * 100), 0, { xaxis: 'x' + ax, yaxis: 'y' + ax, line: { color: c, width: 1.8 }, hovertemplate: '%{y:.1f}' }));
+          tr.push(line(k + ': тренд', x, t.trend.map(v => v * 100), 0, { xaxis: 'x' + ax, yaxis: 'y' + ax, line: { color: '#fff', width: 2, dash: 'dot' }, hovertemplate: '%{y:.1f}' }));
+          lay['yaxis' + ax] = { domain: [bot, top - 0.04], gridcolor: grid, tickfont: { color: text80 } };
+          lay['xaxis' + ax] = { type: 'category', anchor: 'y' + ax, gridcolor: grid, tickfont: { color: text80 }, nticks: 8, showticklabels: i === n - 1, matches: i ? 'x' : undefined };
+          ann.push({ xref: 'paper', yref: 'paper', x: 0, y: top, xanchor: 'left', yanchor: 'bottom', showarrow: false,
+                     text: `<b>${k}</b>  ·  тренд ${sg(t.trend_growth_12m)}% за 12 мес.`, font: { color: c, size: 12 } });
+        });
+        $('ippDetTitle').textContent = 'Индексы с исключением сезонности и тренд, январь 2020 = 100';
+        $('ippDetSub').textContent = 'Белый пунктир — HP-тренд (λ = 14 400), подпись — его рост за 12 мес. Добыча и обработка — сезонная корректировка Росстата, кокс и нефтепродукты — своя (X-13).';
+        lay.annotations = ann; lay.margin = { l: 48, r: 12, t: 24, b: 36 };
+        plot('chIppDet', tr, lay);
+      },
+      manuf() {
+        const M = X.manuf, x = M.months.map(mlab), tr = [];
+        Object.entries(M.series).filter(([, v]) => !v.special).forEach(([c, v]) =>
+          tr.push(line(v.name, x, v.values, 0, { line: { color: 'rgba(177,183,195,.35)', width: 1 }, hovertemplate: '%{y:.2f}', showlegend: false, legendgroup: 'o' })));
+        tr.push(line('прочие подотрасли', x, x.map(() => null), 0, { line: { color: 'rgba(177,183,195,.6)', width: 1 }, legendgroup: 'o' }));
+        Object.entries(M.series).filter(([, v]) => v.special).forEach(([c, v], i) =>
+          tr.push(line(v.name, x, v.values, [1, 3, 2, 5][i], { line: { color: PAL[[1, 3, 2, 5][i]], width: 2.2 }, hovertemplate: '%{y:.2f}' })));
+        tr.push(line('Обработка', x, M.total, 0, { line: { color: '#fff', width: 3 }, hovertemplate: '%{y:.2f}' }));
+        $('ippDetTitle').textContent = 'Подотрасли обработки, январь 2022 = 1, с исключением сезонности';
+        $('ippDetSub').textContent = 'Цветом — «спецотрасли» (ОКВЭД 25, 26, 27, 30: металлоизделия, электроника, электрооборудование, прочий транспорт), серым — остальные подотрасли; сезонность — X-13 по индексам Росстата.';
+        plot('chIppDet', tr, { yaxis: ax, hovermode: 'closest', height: 640 });
+      },
+      contrib() {
+        const C = X.contrib, it = C.items;
+        $('ippDetTitle').textContent = `${mfull(C.month)}: вклады в м/м обработки с исключением сезонности, п.п.`;
+        $('ippDetSub').textContent = `Сумма вкладов ${sg(C.total)} п.п.; Росстат: обработка ${sg(C.rosstat_sa_mom)}% м/м с искл. сезонности. Вклад = вес подотрасли × её м/м с искл. сезонности; веса оценены по данным (структура Росстатом не публикуется).`;
+        plot('chIppDet', [{ type: 'bar', orientation: 'h', y: it.map(i => i.name), x: it.map(i => i.value),
+          marker: { color: it.map(i => i.value >= 0 ? PAL[0] : '#ef5350') }, hovertemplate: '%{x:.2f} п.п.<extra></extra>' }],
+          { showlegend: false, hovermode: 'closest', height: 640, margin: { l: 200, r: 12, t: 10, b: 30 },
+            yaxis: { type: 'category', tickfont: { color: text80, size: 10 }, automargin: true },
+            xaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80 } });
+      },
+      split() {
+        const S = X.yoy_split, x = S.months.map(mlab), parts = ['Добыча полезных ископаемых', 'Кокс и нефтепродукты', 'Остальное'];
+        $('ippDetTitle').textContent = 'Промпроизводство, % г/г (среднее за 3 мес.), вклады, п.п.';
+        $('ippDetSub').textContent = `Вклад = вес × г/г раздела (веса: добыча ${nf(S.weights['Добыча'] * 100, 0)}%, кокс и нефтепродукты ${nf(S.weights['Кокс и нефтепродукты'] * 100, 0)}%), «остальное» — разница с итогом.`;
+        plot('chIppDet', parts.map((k, i) => ({ type: 'bar', name: k, x, y: S[k], marker: { color: [PAL[3], PAL[1], PAL[0]][i] }, hovertemplate: '%{y:.1f}' }))
+          .concat([line('Промпроизводство', x, S.total, 0, { line: { color: '#fff', width: 3 } })]),
+          { barmode: 'relative', height: 640, yaxis: Object.assign({ ticksuffix: '%' }, ax) });
+      },
+    };
+    const btns = document.querySelectorAll('#ippDetBtns button');
+    const show = v => { btns.forEach(b => b.classList.toggle('active', b.dataset.v === v)); $('chIppDet').style.height = '640px'; Plotly.purge('chIppDet'); V[v](); };
+    btns.forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+    const q = new URLSearchParams(location.search).get('ipp');
+    show(V[q] ? q : 'trends');
+  }
+
   // кнопка «Скачать PNG» над каждым графиком — как на «Рубле» и «Кредите»
   function addPngButtons() {
     document.querySelectorAll('div.chart').forEach(el => {
@@ -316,9 +387,19 @@
     nowcastChart(D);
     table('tbVds', D.vds.quarters.map(qlab), D.vds.rows, 6);
 
-    const s = D.ipp_sa, sx = s.months.map(mlab);
-    plot('chIppSa', ['Промышленность', 'Добыча', 'Обработка', 'Электроэнергия, газ, пар'].map((k, i) =>
-      line(k, sx, s[k], i, k === 'Промышленность' ? { line: { color: '#fff', width: 3 } } : {})));
+    const X = D.ipp_detail;
+    if (X && X.index_sa) {
+      const s = X.index_sa, sx = s.months.map(mlab);
+      plot('chIppSa', ['Промышленность', 'Добыча', 'Обработка'].map((k, i) =>
+        line(k, sx, s.series[k], i, k === 'Промышленность' ? { line: { color: '#fff', width: 3 } } : {})),
+        { yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80 } });
+    } else {
+      const s = D.ipp_sa, sx = s.months.map(mlab);
+      $('ippSaSub').textContent = 'Росстат, последние 4 года (2023 = 100).';
+      plot('chIppSa', ['Промышленность', 'Добыча', 'Обработка', 'Электроэнергия, газ, пар'].map((k, i) =>
+        line(k, sx, s[k], i, k === 'Промышленность' ? { line: { color: '#fff', width: 3 } } : {})));
+    }
+    ippDetail(X);
     plot('chIppYoy', [{ type: 'bar', name: '% г/г', x: D.ipp_yoy.months.map(mlab), y: D.ipp_yoy.total,
                         marker: { color: D.ipp_yoy.total.map(v => v >= 0 ? PAL[0] : '#ef5350') }, hovertemplate: '%{y:.1f}' }],
          { showlegend: false });
