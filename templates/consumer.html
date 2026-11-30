@@ -64,7 +64,7 @@
 <div class="row g-4">
   <div class="col-12"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Реальный оборот с исключением сезонности, среднее 2023 = 100</h5>
-    <div class="cs-sub">Росстат (доклад «Социально-экономическое положение России»), сопоставимые цены, с 2008 г.; сезонность — своя корректировка X-13.</div>
+    <div class="cs-sub">Росстат (доклад «Социально-экономическое положение России»), сопоставимые цены, с 2018 г.; сезонность — своя корректировка X-13.</div>
     <details class="cs-more"><summary>Подробнее</summary><div class="cs-note">Индексы в сопоставимых ценах с 2008 г.: внутри года — м/м одного доклада, между годами — по среднему г/г. Сезонная корректировка — своя: X-13ARIMA-SEATS, логарифмы, автомодель ARIMA, производственный календарь РФ, выбросы.</div></details>
     <div id="chLvl" class="chart"></div>
   </div></div></div>
@@ -197,12 +197,13 @@
     const A = D.activity, x = A.months.map(mlab);
     plot('chAct', [
       line('Суммарный оборот', x, A.series.consumption_total, 0, { line: { color: PAL[0], width: 3 } }),
-      line('Розничная торговля', x, A.series.retail, 1),
+      line('Розничная торговля', x, A.series.retail, 1, { visible: 'legendonly' }),
       line('Платные услуги', x, A.series.services, 2),
       ...(() => {   // непродовольственные — Росстат (доклады), г/г; месяцы — как у ряда МЭР
         const N = D.levels && D.levels.series && D.levels.series.retail_nonfood;
         if (!N) return [];
-        return [line('Непродовольственные товары (Росстат)', x, A.months.map(m => { const i = N.months.indexOf(m); return i < 0 ? null : N.yoy[i]; }), 3)];
+        const F = D.levels.series.retail_food, pick = S => A.months.map(m => { const i = S.months.indexOf(m); return i < 0 ? null : S.yoy[i]; });
+        return (F ? [line('Продовольственные товары (Росстат)', x, pick(F), 4)] : []).concat([line('Непродовольственные товары (Росстат)', x, pick(N), 3)]);
       })(),
     ]);
     const R = D.retail_decomp;
@@ -243,7 +244,8 @@
       const brkNotes = cats0 => brk.filter(b => cats0.includes(b.category)).map(b => ({ xref: 'x', yref: 'paper', x: mlab(b.month), y: 1,
         yanchor: 'bottom', showarrow: false, font: { size: 10, color: '#ffd54f' }, text: `${b.category}: ${b.note}` }));
       const j0 = Math.max(0, B.months.indexOf('2023-01'));
-      plot('chSb', cats.map((c, i) => line(c, xb.slice(j0), B.series[c].sa.slice(j0), i, c === 'Всего' ? { line: { color: PAL[i], width: 3 } } : {})),
+      plot('chSb', cats.map((c, i) => line(c, xb.slice(j0), B.series[c].sa.slice(j0), i, Object.assign(c === 'Всего' ? { line: { color: PAL[i], width: 3 } } : {},
+             c === 'Общественное питание' ? { visible: 'legendonly' } : {}))),
            { shapes: brkShapes(cats), annotations: brkNotes(cats), margin: { l: 46, r: 12, t: 22, b: 36 } });
       let sc = 'Всего';
       const i0 = Math.max(0, B.months.indexOf('2021-01'));
@@ -263,8 +265,9 @@
     if (D.levels && D.levels.series) {
       const L = D.levels.series, keys = ['retail', 'services', 'catering', 'retail_food', 'retail_nonfood'].filter(k => L[k]);
       const NAMES = { retail: 'Розница', services: 'Платные услуги', catering: 'Общепит', retail_food: 'Розница: продовольствие', retail_nonfood: 'Розница: непродовольственные' };
-      plot('chLvl', keys.map((k, i) => line(NAMES[k], L[k].months.map(mlab), L[k].sa, i,
-        { visible: i < 3 ? true : 'legendonly', hovertemplate: '%{y:.1f}' })));
+      plot('chLvl', keys.map((k, i) => { const s0 = Math.max(0, L[k].months.indexOf('2018-01'));
+        return line(NAMES[k], L[k].months.slice(s0).map(mlab), L[k].sa.slice(s0), i,
+          { visible: ['retail', 'catering'].includes(k) ? 'legendonly' : true, hovertemplate: '%{y:.1f}' }); }));
     }
     const W = D.wages;
     plot('chWage', [
