@@ -2,91 +2,95 @@
 {% block content %}
 <style>
   .gdp-eyebrow { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-80); font-weight: 600; }
-  .gdp-kpi-v { font-size: 2rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .gdp-kpi-v.pos { color: #8fd694; } .gdp-kpi-v.neg { color: #ff8a8a; }
-  .gdp-sub { font-size: .8rem; color: var(--text-80); }
-  .gdp-note { font-size: .8rem; color: var(--text-80); margin-top: .4rem; }
-  .gdp-chart { height: 320px; }
-  .gdp-chart-lg { height: 440px; }
-  .gdp-chart-gap { height: 280px; }
+  .gdp-kpi-v { font-size: 1.9rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .gdp-kpi-sub { font-size: .82rem; color: var(--text-80); }
+  .gdp-note { font-size: .84rem; color: var(--text-80); }
+  .gdp-chart-gap { height: 300px; }
+  details.gdp-more { margin-top: .3rem; }
+  details.gdp-more summary { cursor: pointer; color: #9be7ff; font-size: .8rem; list-style: none; display: inline-block; }
+  details.gdp-more summary::-webkit-details-marker { display: none; }
+  details.gdp-more summary::before { content: "▸ "; }
+  details.gdp-more[open] summary::before { content: "▾ "; }
+  details.gdp-more > div { margin-top: .35rem; padding-left: .6rem; border-left: 2px solid rgba(155,231,255,.25); }
   .gdp-est { font-size: .72rem; padding: .1rem .5rem; border-radius: 999px; background: rgba(255,213,79,.14); color: #ffd54f; margin-left: .35rem; white-space: nowrap; }
   .gdp-heat th, .gdp-heat td { font-size: .82rem; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; padding: .3rem .5rem; }
   .gdp-heat th:first-child, .gdp-heat td:first-child { text-align: left; white-space: normal; min-width: 14rem; }
   .gdp-heat tr.tot td { font-weight: 700; }
-  .gdp-section { font-size: 1.15rem; font-weight: 700; margin: 1.6rem 0 .8rem; }
-  .gdp-kpis > div { flex: 1 1 13rem; }
+  .gdp-section { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-80); font-weight: 700; margin: 1.4rem 0 .6rem; }
 </style>
 
 <div id="gdpError" class="alert alert-warning" hidden></div>
 
-<div class="row g-3 mb-1 gdp-kpis" id="gdpKpis"></div>
+<div class="row g-3 row-cols-1 row-cols-md-3 row-cols-xl-5" id="gdpKpis"></div>
 
 <div class="gdp-section">ВВП</div>
-<div class="row g-3">
+<div class="row g-4">
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">ВВП: % г/г и % кв/кв SAAR</h5>
-    <div class="gdp-sub">Росстат. Пока Росстат не дал ряд с исключением сезонности за последний квартал — своя оценка SAAR (x13 по квартальному ряду в ценах 2021 г.); г/г такого квартала — первая оценка Росстата, без неё — среднее месячных оценок МЭР. Оценки — штриховка и пустые маркеры, при выходе данных Росстата заменяются.</div>
-    <div id="chGdp" class="gdp-chart"></div>
+    <div class="small text-muted mb-2">Росстат; квартал без данных Росстата — наша оценка (штриховка, пустые маркеры).</div>
+    <div id="chGdp" class="chart"></div>
+    <details class="gdp-more"><summary>Подробнее</summary><div class="gdp-note">Пока Росстат не дал ряд с исключением сезонности за последний квартал — своя оценка SAAR (X-13 по квартальному ряду в ценах 2021 г.); г/г такого квартала — первая оценка Росстата, без неё — среднее месячных оценок МЭР. При выходе данных Росстата оценки заменяются.</div></details>
   </div></div></div>
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
-    <h5 class="card-title mb-1">ВВП по использованию, % г/г</h5>
-    <div class="gdp-sub">Росстат, выходит позже ВВП производственным методом (~70 дней). Экспорт и импорт Росстат сейчас не публикует.</div>
-    <div id="chUse" class="gdp-chart"></div>
+    <h5 class="card-title mb-1">ВВП по использованию: вклады в прирост г/г, п.п.</h5>
+    <div class="small text-muted mb-2">Росстат, цены 2021 г.; экспорт и импорт не публикуются — чистый экспорт остатком.</div>
+    <div id="chUse" class="chart"></div>
   </div></div></div>
   <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">ВВП и потенциальный ВВП, трлн руб. (цены 2021 г., SA)</h5>
-    <div class="gdp-sub" id="potSub"></div>
-    <div id="chPot" class="gdp-chart-lg"></div>
-    <h6 class="mt-2 mb-1">Разрыв выпуска, % потенциального ВВП</h6>
-    <div class="gdp-sub" id="gapSub"></div>
-    <div id="chGap" class="gdp-chart-gap"></div>
-    <div class="gdp-note" id="gapCbr"></div>
+    <div class="small text-muted mb-2" id="potShort"></div>
+    <div id="chPot" class="chart"></div>
+    <details class="gdp-more"><summary>Подробнее</summary><div class="gdp-note" id="potSub"></div></details>
+    <h6 class="mt-3 mb-1">Разрыв выпуска, % потенциального ВВП</h6>
+    <div class="small text-muted mb-2" id="gapSub"></div>
+    <div id="chGap" class="chart gdp-chart-gap"></div>
+    <div class="gdp-note mt-2" id="gapCbr"></div>
   </div></div></div>
   <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">Валовая добавленная стоимость по отраслям, % г/г</h5>
-    <div class="gdp-sub">Росстат, ОКВЭД2, последние 6 кварталов. Цвет — отклонение от нуля.</div>
+    <div class="small text-muted mb-2">Росстат, ОКВЭД2, последние 6 кварталов.</div>
     <div class="table-responsive mt-2"><table class="table table-dark table-sm mb-0 gdp-heat" id="tbVds"></table></div>
   </div></div></div>
 </div>
 
 <div class="gdp-section">Промышленное производство</div>
-<div class="row g-3">
+<div class="row g-4">
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Индекс промпроизводства с исключением сезонности, 2023 = 100</h5>
-    <div class="gdp-sub">Росстат (JDemetra+), месяц, выходит ~в конце следующего месяца. Последние 4 года.</div>
-    <div id="chIppSa" class="gdp-chart"></div>
+    <div class="small text-muted mb-2">Росстат, последние 4 года.</div>
+    <div id="chIppSa" class="chart"></div>
   </div></div></div>
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Промпроизводство, % г/г</h5>
-    <div class="gdp-sub">Росстат, месяц, с 2021 года.</div>
-    <div id="chIppYoy" class="gdp-chart"></div>
+    <div class="small text-muted mb-2">Росстат, с 2021 года.</div>
+    <div id="chIppYoy" class="chart"></div>
   </div></div></div>
   <div class="col-12"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Промпроизводство по видам деятельности, % г/г</h5>
-    <div class="gdp-sub">Росстат, ОКВЭД2, последние 6 месяцев: разделы и основные отрасли обработки. Добычу нефти и газа Росстат не раскрывает.</div>
+    <div class="small text-muted mb-2">Росстат, последние 6 месяцев; добычу нефти и газа Росстат не раскрывает.</div>
     <div class="table-responsive mt-2"><table class="table table-dark table-sm mb-0 gdp-heat" id="tbIpp"></table></div>
   </div></div></div>
 </div>
 
 <div class="gdp-section">Мониторинг предприятий Банка России</div>
-<div class="row g-3">
+<div class="row g-4">
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Индикатор бизнес-климата, п.</h5>
-    <div class="gdp-sub" id="ibkSub">Сезонно скорректированные данные ЦБ: общий, текущие оценки и ожидания на 3 месяца. Месяц — месяц опроса (так ЦБ подписывает выпуск).</div>
-    <div id="chIbk" class="gdp-chart"></div>
+    <div class="small text-muted mb-2" id="ibkSub">Банк России, сезонно сглаженные данные, по месяцу опроса.</div>
+    <div id="chIbk" class="chart"></div>
   </div></div></div>
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Спрос, выпуск и ценовые ожидания, баланс ответов</h5>
-    <div class="gdp-sub">Сезонно скорректированные балансы ответов («выросло» минус «снизилось»), экономика в целом, по месяцу опроса.</div>
-    <div id="chDemand" class="gdp-chart"></div>
+    <div class="small text-muted mb-2">Банк России, сезонно сглаженные балансы ответов, экономика в целом.</div>
+    <div id="chDemand" class="chart"></div>
   </div></div></div>
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Загрузка производственных мощностей, %</h5>
-    <div class="gdp-sub">Мониторинг ЦБ, квартал, сезонно скорректированные данные.</div>
-    <div id="chCu" class="gdp-chart"></div>
+    <div class="small text-muted mb-2">Банк России, квартал, сезонно сглаженные данные.</div>
+    <div id="chCu" class="chart"></div>
   </div></div></div>
 </div>
-<div class="gdp-note mt-3" id="gdpFoot"></div>
+<div class="gdp-note mt-4" id="gdpFoot"></div>
 
 <script>
 (function () {
@@ -108,11 +112,11 @@
 
   function layout(extra) {
     return Object.assign({
-      margin: { l: 46, r: 12, t: 10, b: 36 }, paper_bgcolor: bgCard, plot_bgcolor: bgCard,
+      margin: { l: 48, r: 12, t: 10, b: 36 }, paper_bgcolor: bgCard, plot_bgcolor: bgCard,
       font: { family: 'Montserrat, system-ui', color: 'white', size: 11 },
       xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80 }, nticks: 10 },
       yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80 },
-      legend: { orientation: 'h', y: -0.18, font: { color: text80 } },
+      legend: { orientation: 'h', x: 0, xanchor: 'left', y: 1.02, yanchor: 'bottom', font: { color: text80, size: 11 } },
       hoverlabel: { bgcolor: '#0f1220', font: { color: '#fff' } }, hovermode: 'x unified',
     }, extra || {});
   }
@@ -138,8 +142,8 @@
     const k = D.kpi;
     const card = (eyebrow, v, sub, unit = '%', colored = true) =>
       `<div class="col"><div class="card glass shadow-soft h-100"><div class="card-body">
-        <div class="gdp-eyebrow">${eyebrow}</div><div class="gdp-kpi-v ${!colored || v == null ? '' : v >= 0 ? 'pos' : 'neg'}">${colored ? sg(v) : nf(v)}${unit}</div>
-        <div class="gdp-sub">${sub}</div></div></div></div>`;
+        <div class="gdp-eyebrow">${eyebrow}</div><div class="gdp-kpi-v">${colored ? sg(v) : nf(v)}${unit}</div>
+        <div class="gdp-kpi-sub mt-1">${sub}</div></div></div></div>`;
     const est = '<span class="gdp-est">оценка</span>';
     let h = card(`ВВП, ${qroman(k.gdp.label)}`, k.gdp.yoy,
                  `г/г, Росстат; кв/кв SAAR ${sg(k.gdp.saar)}%${k.gdp.saar_kind === 'x13' ? est : ''}`);
@@ -172,7 +176,7 @@
       line('% кв/кв SAAR, оценка (x13)', gx, est, 1, { mode: 'lines+markers', connectgaps: false,
         line: { color: PAL[1], width: 2, dash: 'dot' },
         marker: { size: g.map(r => r.saar_kind === 'x13' ? 9 : 0), color: bgCard, line: { color: EST, width: 2 } } }),
-    ]);
+    ], { yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, range: [-5, 10], ticksuffix: '%' } });
   }
 
   function potChart(D) {
@@ -203,7 +207,9 @@
                                            text: 'шок предложения,<br>оценка ЦБ', showarrow: false, align: 'right',
                                            font: { color: EST, size: 11 } })) });
     const m = P.method, fy = m.forecast_years || {};
-    const shTxt = (m.shocks || []).map(x => ` Учтён шок потенциала ${sg(x.level_pct, 0).replace("-", "−")}% с ${qroman(x.from)} (${String(x.source || '').startsWith('Банк России') ? 'оценка Банка России' : x.source}): ${m.shock_method === 'pre_filter' ? 'HP по ряду без ступеньки, ступенька вычтена из тренда' : 'HP по фактическому ряду, с квартала шока ступенька вычтена из тренда'}.`).join('');
+    const shTxt = (m.shocks || []).map(x => ` Учтён шок потенциала ${sg(x.level_pct, 0).replace("-", "−")}% с ${qroman(x.from)} (${String(x.source || '').startsWith('Банк России') ? 'оценка Банка России' : x.source}): ${m.shock_method === 'pre_filter' ? 'HP по ряду без ступеньки, шок вычтен из тренда' : 'HP по фактическому ряду, с квартала шока шок вычтен из тренда'}${x.recover_by ? `; шок линейно уходит к ${qroman(x.recover_by)} — потенциал возвращается к прежней траектории` : ''}.`).join('');
+    $('potShort').textContent = `HP-фильтр по ВВП SA, продлённому прогнозом «Макропрогнозов»` +
+      (m.shocks || []).map(x => `; шок ${sg(x.level_pct, 0).replace('-', '−')}% с ${qroman(x.from)} (оценка ЦБ)${x.recover_by ? ` уходит к ${qroman(x.recover_by)}` : ''}`).join('') + '.';
     const fyTxt = Object.entries(fy).map(([y, v]) => `${y} — ${sg(v.annual_pct)}%${v.from_forecast ? '' : (typeof m.beyond_forecast === 'number' ? ' (долгосрочный темп)' : ' (за горизонтом прогноза — последний темп)')}`).join('; ');
     $('potSub').innerHTML = `Потенциал — ${m.name} (λ = ${m.lambda}) по ${m.on} с ${qroman(m.start)}. Против проблемы конца ряда ряд продлён на ${m.extend_quarters} кв. прогнозом ВВП из «Макропрогнозов» (${fyTxt}); продление (серая зона) — только вход фильтра, не прогноз этой страницы.${shTxt} Метод и параметры — config.json расчёта.`;
 
@@ -230,11 +236,48 @@
     $('gapCbr').innerHTML = cbrNote;
   }
 
+  // кнопка «Скачать PNG» над каждым графиком — как на «Рубле» и «Кредите»
+  function addPngButtons() {
+    document.querySelectorAll('div.chart').forEach(el => {
+      const body = el.closest('.card-body');
+      if (!body || el.previousElementSibling && el.previousElementSibling.querySelector && el.previousElementSibling.querySelector('.png-btn')) return;
+      const h = el.id === 'chGap' ? body.querySelector('h6') : body.querySelector('.card-title');
+      const title = h ? h.textContent.trim() : el.id;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn btn-outline-light btn-sm png-btn';
+      btn.textContent = 'Скачать PNG'; btn.title = 'Скачать график в PNG';
+      btn.style.cssText = 'padding:1px 10px; font-size:12px;';
+      const row = document.createElement('div'); row.className = 'd-flex justify-content-end mb-1'; row.appendChild(btn);
+      el.parentNode.insertBefore(row, el);
+      btn.addEventListener('click', async () => {
+        if (!el.layout) return;
+        const m = el.layout.margin || {};
+        const old = { title: el.layout.title || { text: '' }, 'margin.t': m.t ?? 10 };
+        const legendTop = el.layout.legend && el.layout.legend.y > 1 && el.layout.showlegend !== false ? 70 : 0;
+        try {
+          await Plotly.relayout(el, { title: { text: title, x: 0.01, xanchor: 'left', y: 0.99, yanchor: 'top', font: { size: 16, color: 'white' } },
+                                      'margin.t': (m.t ?? 10) + 44 + legendTop });
+          const name = title.replace(/[^0-9A-Za-zА-Яа-яЁё]+/g, '_').replace(/^_|_$/g, '').slice(0, 80);
+          await Plotly.downloadImage(el, { format: 'png', filename: name || 'gdp_chart', scale: 2,
+                                           width: el.clientWidth, height: el.clientHeight + 44 + legendTop });
+        } finally { await Plotly.relayout(el, old); }
+      });
+    });
+  }
+
   function render(D) {
     kpis(D);
     gdpChart(D);
     const u = D.gdp_use, ux = u.quarters.map(qlab);
-    plot('chUse', Object.entries(u.series).map(([k, v], i) => line(k, ux, v, i, k === 'ВВП' ? { line: { color: '#fff', width: 3 } } : {})));
+    if (u.contrib) {
+      const C = u.contrib, cx = C.quarters.map(qlab), cols = [PAL[0], PAL[1], PAL[2], PAL[3], '#a0a7b4'];
+      plot('chUse', Object.keys(C.series).map((k, i) => ({ type: 'bar', name: k, x: cx, y: C.series[k], marker: { color: cols[i % cols.length] },
+                                                           hovertemplate: '%{y:.1f}' }))
+        .concat([line('ВВП, % г/г', cx, C.gdp_yoy, 0, { mode: 'lines+markers', line: { color: '#fff', width: 2.5 }, marker: { size: 5 } })]),
+        { barmode: 'relative' });
+    } else {
+      plot('chUse', Object.entries(u.series).map(([k, v], i) => line(k, ux, v, i, k === 'ВВП' ? { line: { color: '#fff', width: 3 } } : {})));
+    }
     potChart(D);
     table('tbVds', D.vds.quarters.map(qlab), D.vds.rows, 6);
 
@@ -261,7 +304,7 @@
   }
 
   fetch('/api/gdp').then(r => { if (!r.ok) { window.showDataLoadError && window.showDataLoadError(r.status); throw r.status; } return r.json(); })
-    .then(D => { if (D.error) { $('gdpError').textContent = D.error; $('gdpError').hidden = false; return; } render(D); })
+    .then(D => { if (D.error) { $('gdpError').textContent = D.error; $('gdpError').hidden = false; return; } render(D); addPngButtons(); })
     .catch(() => {});
 })();
 </script>
