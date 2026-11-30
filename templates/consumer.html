@@ -160,7 +160,8 @@
       return `<div class="col"><div class="card glass shadow-soft h-100"><div class="card-body">
         <div class="cs-eyebrow">${k.name}</div>
         <div class="cs-kpi-v ${cls}">${v}<span style="font-size:.9rem;font-weight:600"> ${k.unit === '% г/г' ? '%' : k.unit}</span></div>
-        <div class="cs-sub">${per(k.period)}, ${k.unit === '% г/г' ? 'г/г, ' : ''}${k.src}${prev}</div></div></div></div>`;
+        <div class="cs-sub">${per(k.period)}, ${k.unit === '% г/г' ? 'г/г, ' : ''}${k.src}${prev}</div>
+        ${k.alt ? `<div class="cs-sub">${k.alt.src}, ${per(k.alt.period)}: <b>${sg(k.alt.value)}%</b></div>` : ''}</div></div></div>`;
     }).join('');
   }
 
