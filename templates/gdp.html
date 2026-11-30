@@ -280,7 +280,7 @@
       { type: 'bar', name: 'ВВП, Росстат', x: H.map(r => qlab(r.q)), y: H.map(r => r.actual), marker: { color: PAL[0] }, hovertemplate: '%{y:.1f}' },
       line('Наукаст (вне выборки)', H.map(r => qlab(r.q)), H.map(r => r.nowcast), 1, { mode: 'lines+markers', marker: { size: 6 } }),
     ];
-    if (cur) tr.push({ type: 'scatter', mode: 'markers', name: `Наукаст ${qroman(cur.q)}`, x: [qlab(cur.q)], y: [cur.value],
+    if (cur) tr.push({ type: 'scatter', mode: 'markers', name: (cur.model === 'fallback' ? 'Ранняя оценка по ИБК, ' : 'Наукаст ') + qroman(cur.q), x: [qlab(cur.q)], y: [cur.value],
       marker: { size: 12, color: bgCard, line: { color: EST, width: 3 } },
       error_y: { type: 'data', symmetric: false, array: [cur.hi - cur.value], arrayminus: [cur.value - cur.lo], color: EST, thickness: 2, width: 8 },
       hovertemplate: `${nf(cur.value)}% (${nf(cur.lo)} … ${nf(cur.hi)})<extra></extra>` });
@@ -288,14 +288,15 @@
                             yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
     const R = N.rmse_oos, nb = cur ? cur.months_base.length : 0;
     const curTxt = cur ? `${qroman(cur.q)}: ${sg(cur.value)}% (±${nf(cur.rmse)} п.п.)` +
-      (cur.model === 'fallback' ? ' — доклада Росстата за квартал ещё нет, оценка по ИБК (точность ниже)' : `, известно месяцев: ${nb} из 3`) + '.' : '';
+      (cur.model === 'fallback' ? ' — ранняя оценка по мониторингу ЦБ: данных Росстата за квартал ещё нет, наукаст появится после доклада за первый месяц' : `, известно месяцев: ${nb} из 3`) + '.' : '';
     $('ncSub').textContent = `Выпуск по базовым видам деятельности (Росстат) и ВВП прошлого квартала; ${curTxt}`;
     const bm = Object.entries(N.benchmarks || {}).map(([k, v]) => `${k} — ${nf(v, 2)}`).join('; ');
     $('ncMore').innerHTML = `Модель: ВВП г/г = ${nf(N.model.coef.const, 2)} + ${Object.entries(N.model.coef).filter(([k]) => k !== 'const').map(([k, v]) => `${nf(v, 2)} × ${k}`).join(' + ')} ` +
       `(МНК по ${N.model.n_train} кв. с 2015 г., ковидные кварталы исключены). Индекс выпуска по базовым видам — промышленность, сельское хозяйство, строительство, торговля, транспорт (доклады Росстата); квартал — среднее известных месяцев. ` +
-      `Ошибка вне выборки (RMSE, с ${qroman(N.test_from)}): известны 3 месяца квартала — ${nf(R.main_3m, 2)} п.п., 2 — ${nf(R.main_2m, 2)}, 1 — ${nf(R.main_1m, 2)}; пока месяцев нет — запасная модель по ИБК ЦБ, ${nf(R.fallback, 2)}. ` +
+      `Ошибка вне выборки (RMSE, с ${qroman(N.test_from)}): известны 3 месяца квартала — ${nf(R.main_3m, 2)} п.п., 2 — ${nf(R.main_2m, 2)}, 1 — ${nf(R.main_1m, 2)}; пока данных Росстата за квартал нет — ранняя оценка по мониторингу ЦБ (${N.model.fallback}; перебраны ИБК и все его компоненты), ${nf(R.fallback, 2)} при одном известном месяце. ` +
       `Для сравнения: ${bm}. С базовыми отраслями ИБК и его компоненты, СберИндекс и поправка на рабочие дни точность не повышают.` +
-      (cur ? ` В ${qroman(cur.q)} учтены: базовые отрасли — ${cur.months_base.map(mlab).join(', ') || 'нет'}; ИБК — ${cur.months_ibk.map(mlab).join(', ') || 'нет'}.` : '');
+      (cur ? ` В ${qroman(cur.q)} учтены: базовые отрасли — ${cur.months_base.map(mlab).join(', ') || 'нет'}; мониторинг ЦБ — ${cur.months_ibk.map(mlab).join(', ') || 'нет'} (` +
+        Object.entries(cur.inputs).map(([k, v]) => `${k}: ${nf(v)}`).join('; ') + ').' : '');
   }
 
   function render(D) {
