@@ -34,7 +34,7 @@
     <div class="cs-sub" id="rdSub"></div>
     <div class="btn-group btn-group-sm my-2" id="rdBtns" role="group">
       <button type="button" class="btn btn-outline-light" data-v="mm">м/м SAAR</button>
-      <button type="button" class="btn btn-outline-light" data-v="3m">3м/3м SAAR</button>
+      <button type="button" class="btn btn-outline-light" data-v="3m">3m SAAR</button>
     </div>
     <div id="chRetMom" class="chart"></div>
     <details class="cs-more"><summary>Подробнее</summary><div class="cs-note">Уровни Росстата (доклады «Социально-экономическое положение России», сопоставимые цены) с исключением сезонности — своя корректировка X-13ARIMA-SEATS с календарём РФ по каждому ряду. Вклад = доля компонента в обороте (руб., сумма за 12 месяцев до прошлого месяца) × его м/м SAAR; итог (белая линия) — сумма вкладов. Сезонная корректировка на конце ряда пересматривается: м/м SAAR последних 2–3 месяцев может сдвигаться на несколько п.п.</div></details>
@@ -218,12 +218,12 @@
       const xr = R.months.map(mlab), n = R.months.length;
       const cols = { 'Продовольственные товары': PAL[2], 'Непродовольственные товары': PAL[0], 'Платные услуги': PAL[1] };
       const draw = v => {
-        const m3 = v === '3m' && R.series_3m, ser = m3 ? R.series_3m : R.series, tot = m3 ? R.total_3m : R.total, lab = m3 ? '3м/3м SAAR' : 'м/м SAAR';
+        const m3 = v === '3m' && R.series_3m, ser = m3 ? R.series_3m : R.series, tot = m3 ? R.total_3m : R.total, lab = m3 ? '3m SAAR' : 'м/м SAAR';
         document.querySelectorAll('#rdBtns button').forEach(b => b.classList.toggle('active', b.dataset.v === (m3 ? '3m' : 'mm')));
         const tr = Object.entries(ser).map(([k, y]) => ({ type: 'bar', name: k, x: xr, y, hovertemplate: '%{y:.1f}', marker: { color: cols[k] } }));
         tr.push(line(`Розничные продажи, % ${lab}`, xr, tot, 0, { mode: 'lines+markers', line: { color: '#fff', width: 3 }, marker: { size: 5, color: '#fff' } }));
         $('rdTitle').textContent = `Розничные продажи (товары и платные услуги), % ${lab}: вклады`;
-        $('rdSub').textContent = `Росстат, своя сезонная корректировка; столбцы — вклады в п.п., линия — итог. ${m3 ? 'Три последних месяца к трём предыдущим, в годовом выражении. ' : ''}По ${per(R.months[n - 1])}.`;
+        $('rdSub').textContent = `Росстат, своя сезонная корректировка; столбцы — вклады в п.п., линия — итог. По ${per(R.months[n - 1])}.`;
         plot('chRetMom', tr, { barmode: 'relative', bargap: 0.2, yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
       };
       document.querySelectorAll('#rdBtns button').forEach(b => b.addEventListener('click', () => draw(b.dataset.v)));
