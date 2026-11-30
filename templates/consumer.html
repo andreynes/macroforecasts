@@ -2,120 +2,121 @@
 {% block content %}
 <style>
   .cs-eyebrow { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-80); font-weight: 600; }
-  .cs-kpi-v { font-size: 1.55rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .cs-kpi-v.pos { color: #8fd694; } .cs-kpi-v.neg { color: #ff8a8a; }
-  .cs-sub { font-size: .8rem; color: var(--text-80); }
-  .cs-note { font-size: .8rem; color: var(--text-80); margin-top: .4rem; }
-  .cs-chart { height: 320px; }
-  .cs-chart-sm { height: 240px; }
-  .cs-section { font-size: 1.15rem; font-weight: 700; margin: 1.6rem 0 .8rem; }
-  .cs-kpis > div { flex: 1 1 0; min-width: 7.6rem; }
-  .cs-kpis .card-body { padding: .7rem .75rem; }
-  .cs-kpis .cs-eyebrow { font-size: .6rem; letter-spacing: .01em; word-break: keep-all; hyphens: auto; }
-  .cs-kpis .cs-sub { font-size: .72rem; }
-  .cs-draft { font-size: .78rem; padding: .15rem .6rem; border-radius: 999px; background: rgba(255,213,79,.14); color: #ffd54f; }
-  .cs-todo { border: 1px dashed rgba(255,255,255,.18); }
-  .cs-todo li { font-size: .85rem; color: var(--text-80); margin-bottom: .3rem; }
+  .cs-kpi-v { font-size: 1.75rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cs-sub { font-size: .82rem; color: var(--text-80); }
+  .cs-note { font-size: .84rem; color: var(--text-80); margin-top: .4rem; }
+  .cs-section { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-80); font-weight: 700; margin: 1.4rem 0 .6rem; }
+  .cs-kpis > div { flex: 1 1 0; min-width: 8.5rem; }
+  .cs-kpis .cs-eyebrow { font-size: .62rem; letter-spacing: .02em; word-break: normal; overflow-wrap: normal; hyphens: manual; }
+  .cs-kpis .cs-sub { font-size: .76rem; }
+  details.cs-more { margin-top: .3rem; }
+  details.cs-more summary { cursor: pointer; color: #9be7ff; font-size: .8rem; list-style: none; display: inline-block; }
+  details.cs-more summary::-webkit-details-marker { display: none; }
+  details.cs-more summary::before { content: "▸ "; }
+  details.cs-more[open] summary::before { content: "▾ "; }
+  details.cs-more > div { margin-top: .35rem; padding-left: .6rem; border-left: 2px solid rgba(155,231,255,.25); }
 </style>
 
-<div class="d-flex align-items-center gap-2 mb-2"><span class="cs-draft">Черновик · этап 1</span>
-  <span class="cs-sub" id="csAsOf"></span></div>
+<div class="cs-sub mb-2" id="csAsOf"></div>
 <div id="csError" class="alert alert-warning" hidden></div>
 
 <div class="row g-3 mb-1 cs-kpis" id="csKpis"></div>
 
 <div class="cs-section">Потребительский спрос</div>
-<div class="row g-3">
-  <div class="col-xl-7"><div class="card glass shadow-soft h-100"><div class="card-body">
+<div class="row g-4">
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">Оборот розницы, платных услуг и общепита, % г/г</h5>
-    <div class="cs-sub">МЭР («О текущей ситуации в российской экономике») по данным Росстата, в реальном выражении. Суммарный оборот — розница + платные услуги + общепит. Значение каждого месяца — из самого свежего обзора (МЭР уточняет прошлые месяцы).</div>
-    <div id="chAct" class="cs-chart"></div>
+    <div class="cs-sub">МЭР по данным Росстата, в реальном выражении; суммарный оборот — розница + платные услуги + общепит. Каждый месяц — из самого свежего обзора МЭР.</div>
+    <div id="chAct" class="chart"></div>
   </div></div></div>
-  <div class="col-xl-5"><div class="card glass shadow-soft h-100"><div class="card-body">
+  <div class="col-12" id="rdCol"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1">Розничные продажи (товары и платные услуги), % м/м SAAR: вклады</h5>
+    <div class="cs-sub" id="rdSub"></div>
+    <div id="chRetMom" class="chart"></div>
+    <details class="cs-more"><summary>Подробнее</summary><div class="cs-note">Уровни Росстата (доклады «Социально-экономическое положение России», сопоставимые цены) с исключением сезонности — своя корректировка X-13ARIMA-SEATS с календарём РФ по каждому ряду. Вклад = доля компонента в обороте (руб., сумма за 12 месяцев до прошлого месяца) × его м/м SAAR; итог (белая линия) — сумма вкладов. Последние 3 месяца — предварительно (штриховка): сезонная корректировка на конце ряда пересматривается, м/м SAAR последних месяцев может сдвигаться на несколько п.п.</div></details>
+  </div></div></div>
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">Потребление домохозяйств (ВВП) и суммарный оборот, % г/г</h5>
-    <div class="cs-sub">Кварталы. Расходы домохозяйств на конечное потребление — Росстат, ВВП по использованию (из раздела «ВВП»); суммарный оборот — МЭР.</div>
-    <div id="chHh" class="cs-chart"></div>
+    <div class="cs-sub">Кварталы. Расходы домохозяйств на конечное потребление — Росстат, ВВП по использованию; суммарный оборот — МЭР.</div>
+    <div id="chHh" class="chart"></div>
   </div></div></div>
 </div>
 
-<div class="row g-3 mt-0" id="sbRow" hidden>
+<div class="row g-4 mt-0" id="sbRow" hidden>
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Индекс реальных потребительских расходов СберИндекса, SA, дек. 2018 = 100</h5>
     <div class="cs-sub" id="sbSub">СберИндекс: реальные потребительские расходы с исключением сезонности (ряд СберИндекса). Выходит раньше Росстата; загружается вручную (CSV с sberindex.ru).</div>
-    <div id="chSb" class="cs-chart"></div>
+    <div id="chSb" class="chart"></div>
   </div></div></div>
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">СберИндекс: темп роста реальных расходов, %</h5>
     <div class="cs-sub">3м/3м SAAR — три последних месяца к трём предыдущим, в годовом выражении; г/г — к тому же месяцу прошлого года. Последняя точка может уточняться.</div>
     <div class="d-flex gap-1 flex-wrap my-1" id="sbBtns"></div>
-    <div id="chSbG" class="cs-chart"></div>
+    <div id="chSbG" class="chart"></div>
   </div></div></div>
 </div>
 
 <div class="cs-section">Уровни Росстата с исключением сезонности</div>
-<div class="row g-3">
+<div class="row g-4">
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Реальный оборот с исключением сезонности, среднее 2023 = 100</h5>
-    <div class="cs-sub">Росстат (доклад «Социально-экономическое положение России»): индексы в сопоставимых ценах с 2008 г.: внутри года — м/м одного доклада, между годами — по среднему г/г. Сезонная корректировка — своя: X-13ARIMA-SEATS, логарифмы, автомодель ARIMA, производственный календарь РФ, выбросы.</div>
-    <div id="chLvl" class="cs-chart"></div>
+    <div class="cs-sub">Росстат (доклад «Социально-экономическое положение России»), сопоставимые цены, с 2008 г.; сезонность — своя корректировка X-13.</div>
+    <details class="cs-more"><summary>Подробнее</summary><div class="cs-note">Индексы в сопоставимых ценах с 2008 г.: внутри года — м/м одного доклада, между годами — по среднему г/г. Сезонная корректировка — своя: X-13ARIMA-SEATS, логарифмы, автомодель ARIMA, производственный календарь РФ, выбросы.</div></details>
+    <div id="chLvl" class="chart"></div>
   </div></div></div>
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Темп роста: 3м/3м SAAR и г/г, %</h5>
-    <div class="cs-sub">3м/3м SAAR — три последних месяца к трём предыдущим (SA), в годовом выражении; г/г — Росстат. Последние 3 точки — предварительно (пунктир, пустые маркеры): сезонная корректировка на конце ряда пересчитывается.</div>
+    <div class="cs-sub">3м/3м SAAR — три последних месяца к трём предыдущим (SA), в годовом выражении; г/г — Росстат.</div>
+    <details class="cs-more"><summary>Подробнее</summary><div class="cs-note">Последние 3 точки — предварительно (пунктир, пустые маркеры): сезонная корректировка на конце ряда пересчитывается.</div></details>
     <div class="d-flex gap-1 flex-wrap my-1" id="lvlBtns"></div>
-    <div id="chLvlG" class="cs-chart"></div>
+    <div id="chLvlG" class="chart"></div>
     <div class="cs-note" id="lvlDiag"></div>
   </div></div></div>
 </div>
 
 <div class="cs-section">Доходы и зарплаты</div>
-<div class="row g-3">
+<div class="row g-4">
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Заработная плата, % г/г</h5>
     <div class="cs-sub">Номинальная и реальная начисленная зарплата, месяц (МЭР по данным Росстата; выходит с лагом ~2 месяца).</div>
-    <div id="chWage" class="cs-chart"></div>
+    <div id="chWage" class="chart"></div>
   </div></div></div>
   <div class="col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Реальные денежные доходы, % г/г</h5>
     <div class="cs-sub" id="incSub">Росстат, квартал: реальные и реальные располагаемые (за вычетом обязательных платежей) денежные доходы.</div>
-    <div id="chInc" class="cs-chart"></div>
+    <div id="chInc" class="chart"></div>
   </div></div></div>
 </div>
 
 <div class="cs-section">Потребительский кредит</div>
-<div class="row g-3">
+<div class="row g-4">
   <div class="col-xl-7"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Выдачи без ипотеки, включая кредитные карты, млрд руб. в месяц</h5>
-    <div class="cs-sub">Банк России: все кредиты физлицам (02_04) минус жилищные (02_07) — потребительские, автокредиты и выборки по кредитным картам. Линия — своя сезонная корректировка X-13ARIMA-SEATS с календарём РФ.</div>
-    <div id="chLoans" class="cs-chart"></div>
+    <div class="cs-sub">Банк России: кредиты физлицам без жилищных, включая кредитные карты; линия — с исключением сезонности.</div>
+    <details class="cs-more"><summary>Подробнее</summary><div class="cs-note">Все кредиты физлицам (02_04) минус жилищные (02_07) — потребительские, автокредиты и выборки по кредитным картам. Линия — своя сезонная корректировка X-13ARIMA-SEATS с календарём РФ.</div></details>
+    <div id="chLoans" class="chart"></div>
   </div></div></div>
   <div class="col-xl-5"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Задолженность без ипотеки</h5>
     <div class="cs-sub">Банк России (02_05 минус 02_09), на конец месяца: трлн руб. и % г/г.</div>
-    <div id="chDebt" class="cs-chart"></div>
+    <div id="chDebt" class="chart"></div>
   </div></div></div>
 </div>
 
 <div class="cs-section">Настроения и рынок труда</div>
-<div class="row g-3">
+<div class="row g-4">
   <div class="col-xl-7"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Потребительские настроения, п.</h5>
     <div class="cs-sub">Опрос инФОМ по заказу Банка России, месяц: индекс потребительских настроений и индекс крупных покупок (100 — баланс оптимистов и пессимистов).</div>
-    <div id="chSent" class="cs-chart"></div>
+    <div id="chSent" class="chart"></div>
   </div></div></div>
   <div class="col-xl-5"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Безработица, % рабочей силы (SA)</h5>
     <div class="cs-sub">МЭР по данным Росстата, с исключением сезонности.</div>
-    <div id="chUnemp" class="cs-chart"></div>
+    <div id="chUnemp" class="chart"></div>
   </div></div></div>
 </div>
 
-<div class="cs-section">Что ещё будет на странице</div>
-<div class="card cs-todo"><div class="card-body"><ul class="mb-0">
-  <li><b>Недельные расходы</b> — СберИндекс (недельные ряды — в платной «СберИндекс.Про»); месячный индекс SA уже на странице (ручная выгрузка).</li>
-  <li><b>м/м SA SAAR</b> — не показываем: даже на ряде с 2008 г. оценка последних месяцев пересматривается в среднем на 1,4–8 п.п.</li>
-  <li><b>Норма сбережений</b> — структура использования доходов (Росстат, квартал) и прирост вкладов физлиц (ЦБ).</li>
-</ul></div></div>
 <div class="cs-note mt-3" id="csFoot"></div>
 
 <script>
@@ -141,7 +142,7 @@
       font: { family: 'Montserrat, system-ui', color: 'white', size: 11 },
       xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80 }, nticks: 10 },
       yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80 },
-      legend: { orientation: 'h', y: -0.18, font: { color: text80 } },
+      legend: { orientation: 'h', x: 0, xanchor: 'left', y: 1.02, yanchor: 'bottom', font: { color: text80, size: 11 } },
       hoverlabel: { bgcolor: '#0f1220', font: { color: '#fff' } }, hovermode: 'x unified',
     }, extra || {});
   }
@@ -154,15 +155,44 @@
     const SIGNED = ['% г/г'];
     $('csKpis').innerHTML = D.kpi.map(k => {
       const signed = SIGNED.includes(k.unit);
-      const cls = signed && k.value != null ? (k.value >= 0 ? 'pos' : 'neg') : '';
+      const cls = '';
       const v = signed ? sg(k.value) : nf(k.value);
       const prev = k.prev != null ? ` · ранее ${sg(k.prev)}` : '';
       return `<div class="col"><div class="card glass shadow-soft h-100"><div class="card-body">
         <div class="cs-eyebrow">${k.name}</div>
-        <div class="cs-kpi-v ${cls}">${v}<span style="font-size:.9rem;font-weight:600"> ${k.unit === '% г/г' ? '%' : k.unit}</span></div>
-        <div class="cs-sub">${per(k.period)}, ${k.unit === '% г/г' ? 'г/г, ' : ''}${k.src}${prev}</div>
+        <div class="cs-kpi-v ${cls}">${v}${k.unit === '% г/г' ? '%' : ' ' + k.unit}</div>
+        <div class="cs-sub mt-1">${per(k.period)}, ${k.unit === '% г/г' ? 'г/г, ' : ''}${k.src}${prev}</div>
         ${k.alt ? `<div class="cs-sub">${k.alt.src}, ${per(k.alt.period)}: <b>${sg(k.alt.value)}%</b></div>` : ''}</div></div></div>`;
     }).join('');
+  }
+
+  // кнопка «Скачать PNG» над каждым графиком — как на «Рубле» и «Кредите»
+  function addPngButtons() {
+    document.querySelectorAll('div.chart').forEach(el => {
+      const body = el.closest('.card-body');
+      if (!body || el.previousElementSibling && el.previousElementSibling.querySelector && el.previousElementSibling.querySelector('.png-btn')) return;
+      const h = body.querySelector('.card-title');
+      const title = h ? h.textContent.trim() : el.id;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn btn-outline-light btn-sm png-btn';
+      btn.textContent = 'Скачать PNG'; btn.title = 'Скачать график в PNG';
+      btn.style.cssText = 'padding:1px 10px; font-size:12px;';
+      const row = document.createElement('div'); row.className = 'd-flex justify-content-end mb-1'; row.appendChild(btn);
+      el.parentNode.insertBefore(row, el);
+      btn.addEventListener('click', async () => {
+        if (!el.layout) return;
+        const m = el.layout.margin || {};
+        const old = { title: el.layout.title || { text: '' }, 'margin.t': m.t ?? 10 };
+        const legendTop = el.layout.legend && el.layout.legend.y > 1 && el.layout.showlegend !== false ? 70 : 0;
+        try {
+          await Plotly.relayout(el, { title: { text: title, x: 0.01, xanchor: 'left', y: 0.99, yanchor: 'top', font: { size: 16, color: 'white' } },
+                                      'margin.t': (m.t ?? 10) + 44 + legendTop });
+          const name = title.replace(/[^0-9A-Za-zА-Яа-яЁё]+/g, '_').replace(/^_|_$/g, '').slice(0, 80);
+          await Plotly.downloadImage(el, { format: 'png', filename: name || 'gdp_chart', scale: 2,
+                                           width: el.clientWidth, height: el.clientHeight + 44 + legendTop });
+        } finally { await Plotly.relayout(el, old); }
+      });
+    });
   }
 
   function render(D) {
@@ -175,6 +205,18 @@
       line('Платные услуги', x, A.series.services, 2),
       line('Общественное питание', x, A.series.catering, 3),
     ]);
+    const R = D.retail_decomp;
+    if (R && R.months.length) {
+      const xr = R.months.map(mlab), np = R.preliminary_last || 0, n = R.months.length;
+      const prel = i => i >= n - np;
+      const cols = { 'Продовольственные товары': PAL[2], 'Непродовольственные товары': PAL[0], 'Платные услуги': PAL[1] };
+      const tr = Object.entries(R.series).map(([k, v]) => ({ type: 'bar', name: k, x: xr, y: v, hovertemplate: '%{y:.1f}',
+        marker: { color: cols[k], pattern: { shape: xr.map((_, i) => prel(i) ? '/' : ''), fgcolor: 'rgba(255,255,255,.55)' } } }));
+      tr.push(line('Розничные продажи, % м/м SAAR', xr, R.total, 0, { mode: 'lines+markers', line: { color: '#fff', width: 3 },
+        marker: { size: xr.map((_, i) => prel(i) ? 8 : 5), color: xr.map((_, i) => prel(i) ? bgCard : '#fff'), line: { color: '#fff', width: 2 } } }));
+      $('rdSub').textContent = `Росстат, своя сезонная корректировка; столбцы — вклады в п.п., линия — итог. По ${per(R.months[n - 1])}; последние ${np} мес. — предварительно (штриховка).`;
+      plot('chRetMom', tr, { barmode: 'relative', bargap: 0.2, yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
+    } else { $('rdCol').hidden = true; }
     if (D.household) {
       const H = D.household, AQ = D.activity_q;
       const qs = H.quarters.filter(q => q >= '2022 Q1');
@@ -281,7 +323,7 @@
 
   fetch('/api/consumer', { credentials: 'same-origin' })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(render)
+    .then(D => { render(D); addPngButtons(); })
     .catch(e => {
       if (window.showDataLoadError) { window.showDataLoadError(e); return; }
       $('csError').hidden = false; $('csError').textContent = 'Не удалось загрузить данные: ' + e.message;
