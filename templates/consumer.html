@@ -25,15 +25,15 @@
 <div class="cs-section">Потребительский спрос</div>
 <div class="row g-4">
   <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
-    <h5 class="card-title mb-1">Оборот розницы, платных услуг и общепита, % г/г</h5>
-    <div class="cs-sub">МЭР по данным Росстата, в реальном выражении; суммарный оборот — розница + платные услуги + общепит. Каждый месяц — из самого свежего обзора МЭР.</div>
+    <h5 class="card-title mb-1">Оборот розницы и платных услуг, % г/г</h5>
+    <div class="cs-sub">МЭР по данным Росстата, в реальном выражении (суммарный оборот — розница + платные услуги + общепит; каждый месяц — из самого свежего обзора МЭР); непродовольственные товары — Росстат.</div>
     <div id="chAct" class="chart"></div>
   </div></div></div>
   <div class="col-12" id="rdCol"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">Розничные продажи (товары и платные услуги), % м/м SAAR: вклады</h5>
     <div class="cs-sub" id="rdSub"></div>
     <div id="chRetMom" class="chart"></div>
-    <details class="cs-more"><summary>Подробнее</summary><div class="cs-note">Уровни Росстата (доклады «Социально-экономическое положение России», сопоставимые цены) с исключением сезонности — своя корректировка X-13ARIMA-SEATS с календарём РФ по каждому ряду. Вклад = доля компонента в обороте (руб., сумма за 12 месяцев до прошлого месяца) × его м/м SAAR; итог (белая линия) — сумма вкладов. Последние 3 месяца — предварительно (штриховка): сезонная корректировка на конце ряда пересматривается, м/м SAAR последних месяцев может сдвигаться на несколько п.п.</div></details>
+    <details class="cs-more"><summary>Подробнее</summary><div class="cs-note">Уровни Росстата (доклады «Социально-экономическое положение России», сопоставимые цены) с исключением сезонности — своя корректировка X-13ARIMA-SEATS с календарём РФ по каждому ряду. Вклад = доля компонента в обороте (руб., сумма за 12 месяцев до прошлого месяца) × его м/м SAAR; итог (белая линия) — сумма вкладов. Сезонная корректировка на конце ряда пересматривается: м/м SAAR последних 2–3 месяцев может сдвигаться на несколько п.п.</div></details>
   </div></div></div>
   <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">Потребление домохозяйств (ВВП) и суммарный оборот, % г/г</h5>
@@ -203,18 +203,20 @@
       line('Суммарный оборот', x, A.series.consumption_total, 0, { line: { color: PAL[0], width: 3 } }),
       line('Розничная торговля', x, A.series.retail, 1),
       line('Платные услуги', x, A.series.services, 2),
-      line('Общественное питание', x, A.series.catering, 3),
+      ...(() => {   // непродовольственные — Росстат (доклады), г/г; месяцы — как у ряда МЭР
+        const N = D.levels && D.levels.series && D.levels.series.retail_nonfood;
+        if (!N) return [];
+        return [line('Непродовольственные товары (Росстат)', x, A.months.map(m => { const i = N.months.indexOf(m); return i < 0 ? null : N.yoy[i]; }), 3)];
+      })(),
     ]);
     const R = D.retail_decomp;
     if (R && R.months.length) {
       const xr = R.months.map(mlab), np = R.preliminary_last || 0, n = R.months.length;
-      const prel = i => i >= n - np;
       const cols = { 'Продовольственные товары': PAL[2], 'Непродовольственные товары': PAL[0], 'Платные услуги': PAL[1] };
       const tr = Object.entries(R.series).map(([k, v]) => ({ type: 'bar', name: k, x: xr, y: v, hovertemplate: '%{y:.1f}',
-        marker: { color: cols[k], pattern: { shape: xr.map((_, i) => prel(i) ? '/' : ''), fgcolor: 'rgba(255,255,255,.55)' } } }));
-      tr.push(line('Розничные продажи, % м/м SAAR', xr, R.total, 0, { mode: 'lines+markers', line: { color: '#fff', width: 3 },
-        marker: { size: xr.map((_, i) => prel(i) ? 8 : 5), color: xr.map((_, i) => prel(i) ? bgCard : '#fff'), line: { color: '#fff', width: 2 } } }));
-      $('rdSub').textContent = `Росстат, своя сезонная корректировка; столбцы — вклады в п.п., линия — итог. По ${per(R.months[n - 1])}; последние ${np} мес. — предварительно (штриховка).`;
+        marker: { color: cols[k] } }));
+      tr.push(line('Розничные продажи, % м/м SAAR', xr, R.total, 0, { mode: 'lines+markers', line: { color: '#fff', width: 3 }, marker: { size: 5, color: '#fff' } }));
+      $('rdSub').textContent = `Росстат, своя сезонная корректировка; столбцы — вклады в п.п., линия — итог. По ${per(R.months[n - 1])}.`;
       plot('chRetMom', tr, { barmode: 'relative', bargap: 0.2, yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
     } else { $('rdCol').hidden = true; }
     if (D.household) {
