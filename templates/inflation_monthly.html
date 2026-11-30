@@ -74,6 +74,13 @@
   .section-note { font-size: 12px; color: var(--text-muted); margin: 0 0 14px; max-width: 780px; line-height: 1.5; }
   .chart-head { margin-bottom: 8px; }
   .chart-title { font-size: 14px; font-weight: 700; }
+  .chart-tools { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 6px; }
+  .tool-btn {
+    font: inherit; font-size: 11px; color: var(--text-secondary);
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px;
+    padding: 3px 9px; cursor: pointer;
+  }
+  .tool-btn:hover { background: var(--surface-2); color: var(--text-primary); }
   .chart-box { position: relative; }
   .chart-box svg { display: block; width: 100%; height: auto; overflow: visible; }
   .axis-label { fill: var(--text-muted); font-size: 10px; }
@@ -1145,4 +1152,91 @@ fetch(INFLATION_DATA_URL, {headers: {'Accept': 'application/json'}})
   .catch(e => console.error(e));
 </script>
 
+<script>
+// «⭳ PNG» над каждым графиком (30.11.2026, как на недельной странице): SVG графика со стилями + заголовок раздела + легенда
+(function () {
+  const PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity',
+                 'stroke-opacity', 'font-size', 'font-weight', 'font-family', 'text-anchor', 'dominant-baseline', 'visibility', 'display'];
+  function inline(src, dst) {
+    const cs = getComputedStyle(src);
+    dst.setAttribute('style', PROPS.map(p => `${p}:${cs.getPropertyValue(p)}`).join(';'));
+    for (let i = 0; i < src.children.length; i++) inline(src.children[i], dst.children[i]);
+  }
+  function titleOf(box) {
+    const card = box.closest('.card');
+    const t = card && card.querySelector('.chart-title');
+    if (t) return t.textContent.trim();
+    let p = card ? card.previousElementSibling : null;
+    while (p && !p.classList.contains('section-title')) p = p.previousElementSibling;
+    return p ? p.textContent.trim() : 'График';
+  }
+  function legendOf(box) {
+    let p = box.previousElementSibling;
+    while (p && !p.classList.contains('legend')) p = p.previousElementSibling;
+    if (!p) return [];
+    return [...p.querySelectorAll('.item')].filter(it => getComputedStyle(it).display !== 'none').map(it => {
+      const k = it.querySelector('.key, span');
+      const ks = k ? getComputedStyle(k) : null;
+      let col = ks ? ks.backgroundColor : '#888';
+      if (!col || col === 'rgba(0, 0, 0, 0)') col = ks ? ks.borderTopColor : '#888';
+      return { text: it.textContent.trim(), color: col, rect: k && k.classList.contains('rect'), off: parseFloat(getComputedStyle(it).opacity) < 0.6 };
+    });
+  }
+  async function save(box) {
+    const svg = box.querySelector('svg');
+    if (!svg) return;
+    const r = svg.getBoundingClientRect(), S = 2, pad = 16;
+    const card = box.closest('.card') || box;
+    const root = getComputedStyle(box.closest('.viz-root') || document.documentElement);
+    const bg = root.getPropertyValue('--surface-1').trim() || '#171c2a', fg = root.getPropertyValue('--text-primary').trim() || '#fff';
+    const font = getComputedStyle(svg).fontFamily || 'system-ui, sans-serif';
+    const clone = svg.cloneNode(true);
+    inline(svg, clone);
+    clone.setAttribute('width', r.width); clone.setAttribute('height', r.height);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    await img.decode();
+    const title = titleOf(box), leg = legendOf(box);
+    // раскладка легенды по строкам
+    const meas = document.createElement('canvas').getContext('2d');
+    meas.font = `12px ${font}`;
+    const rows = [[]]; let x = 0; const maxW = r.width;
+    leg.forEach(l => { const w = 22 + meas.measureText(l.text).width + 16; if (x + w > maxW && rows[rows.length - 1].length) { rows.push([]); x = 0; } rows[rows.length - 1].push(Object.assign(l, { x })); x += w; });
+    const titleH = 26, legH = leg.length ? rows.length * 18 + 6 : 0;
+    const W = r.width + pad * 2, H = pad + titleH + legH + r.height + pad;
+    const c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
+    const g = c.getContext('2d'); g.scale(S, S);
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = fg; g.font = `700 15px ${font}`; g.textBaseline = 'top'; g.fillText(title, pad, pad);
+    g.font = `12px ${font}`;
+    rows.forEach((row, i) => row.forEach(l => {
+      const y = pad + titleH + i * 18 + 6;
+      g.globalAlpha = l.off ? 0.4 : 1;
+      g.fillStyle = l.color;
+      if (l.rect) g.fillRect(pad + l.x, y - 5, 12, 10); else g.fillRect(pad + l.x, y - 1, 14, 2.5);
+      g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(l.text, pad + l.x + 20, y);
+      g.globalAlpha = 1;
+    }));
+    g.drawImage(img, pad, pad + titleH + legH, r.width, r.height);
+    const a = document.createElement('a');
+    a.download = title.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120) + '.png';
+    a.href = c.toDataURL('image/png'); a.click();
+  }
+  function addPngButtons() {
+    document.querySelectorAll('.chart-box').forEach(box => {
+      const prev = box.previousElementSibling;
+      if (prev && prev.classList && prev.classList.contains('png-row')) return;
+      const row = document.createElement('div');
+      row.className = 'png-row chart-tools';
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tool-btn'; b.textContent = '⭳ PNG'; b.title = 'Скачать график в PNG';
+      b.addEventListener('click', () => save(box).catch(e => alert('Не удалось сохранить PNG: ' + e.message)));
+      row.appendChild(b);
+      box.parentNode.insertBefore(row, box);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addPngButtons); else addPngButtons();
+})();
+</script>
 {% endblock %}
