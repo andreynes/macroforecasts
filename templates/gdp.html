@@ -53,6 +53,16 @@
     <div id="chNowcast" class="chart"></div>
     <details class="gdp-more"><summary>Подробнее</summary><div class="gdp-note" id="ncMore"></div></details>
   </div></div></div>
+  <div class="col-xl-6" id="bpCol"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1">Выпуск по базовым видам деятельности и его составляющие, % г/г</h5>
+    <div class="small text-muted mb-2" id="bpSub"></div>
+    <div id="chBaseParts" class="chart" style="height:460px"></div>
+  </div></div></div>
+  <div class="col-xl-6" id="vcCol"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1">Вклады отраслей в рост ВВП, п.п.</h5>
+    <div class="small text-muted mb-2" id="vcSub"></div>
+    <div id="chVdsContrib" class="chart" style="height:460px"></div>
+  </div></div></div>
   <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">Валовая добавленная стоимость по отраслям, % г/г</h5>
     <div class="small text-muted mb-2">Росстат, ОКВЭД2, последние 6 кварталов.</div>
@@ -255,6 +265,36 @@
     $('gapCbr').innerHTML = cbrNote;
   }
 
+  // составляющие индекса выпуска по базовым видам (доклады Росстата)
+  function baseParts(P) {
+    if (!P) { $('bpCol').hidden = true; return; }
+    const x = P.months.map(mlab), inb = new Set(P.in_base || []);
+    const col = { 'Розничная торговля': PAL[1], 'Оптовая торговля': PAL[0], 'Строительство': PAL[3], 'Грузооборот транспорта': PAL[5],
+                  'Сельское хозяйство': PAL[2], 'Общепит': '#ff9800', 'Платные услуги': '#b39ddb' };
+    const tr = [line('Базовые виды', x, P.base, 0, { line: { color: '#fff', width: 3.5 } })];
+    Object.entries(P.series).forEach(([k, v]) => tr.push(line(k + (inb.has(k) ? '' : ' (справочно)'), x, v, 0,
+      { line: { color: col[k] || text80, width: k === 'Сельское хозяйство' ? 1.2 : 1.8, dash: inb.has(k) ? 'solid' : 'dot' },
+        visible: inb.has(k) && k !== 'Сельское хозяйство' ? true : 'legendonly' })));
+    $('bpSub').textContent = `Росстат, доклады «Социально-экономическое положение России», по ${mfull(P.months[P.months.length - 1])}. В индекс входят также промышленность (раздел ниже) и сельское хозяйство (колеблется до ±20%, включается в легенде); общепит и платные услуги — справочно.`;
+    plot('chBaseParts', tr, { height: 460, yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
+  }
+
+  // вклады отраслей (ВДС, цены 2021 г.) в рост ВВП г/г
+  function vdsContrib(C) {
+    if (!C || !C.quarters.length) { $('vcCol').hidden = true; return; }
+    const k0 = Math.max(0, C.quarters.findIndex(q => q >= '2022'));
+    C = { quarters: C.quarters.slice(k0), gdp_yoy: C.gdp_yoy.slice(k0), 'Расхождение': (C['Расхождение'] || []).slice(k0),
+          series: Object.fromEntries(Object.entries(C.series).map(([k, v]) => [k, v.slice(k0)])) };
+    const x = C.quarters.map(qlab);
+    const col = ['#26c6da', '#2f80ed', '#5c6bc0', '#4caf50', '#ffd54f', '#ff72c0', '#9333ea', '#ff9800', '#8d6e63', '#90a4ae', '#e0e0e0'];
+    const tr = Object.entries(C.series).map(([k, v], i) => ({ type: 'bar', name: k, x, y: v, marker: { color: col[i % col.length] }, hovertemplate: '%{y:.2f}' }));
+    tr.push(line('ВВП, % г/г', x, C.gdp_yoy, 0, { mode: 'lines+markers', line: { color: '#fff', width: 3 }, marker: { size: 5 }, hovertemplate: '%{y:.1f}' }));
+    const r = C['Расхождение'] || [], mx = Math.max(...r.map(v => Math.abs(v || 0)));
+    $('vcSub').textContent = `Росстат, ВДС в ценах 2021 г.; вклад = прирост отрасли за год / ВВП год назад. Сумма вкладов = росту ВВП с точностью ±${nf(mx, 1)} п.п. (неаддитивность цен). Последний квартал — ${qroman(C.quarters[C.quarters.length - 1])}.`;
+    plot('chVdsContrib', tr, { barmode: 'relative', bargap: 0.25, height: 460, yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' },
+                                legend: { orientation: 'h', x: 0, xanchor: 'left', y: 1.02, yanchor: 'bottom', entrywidth: 0.33, entrywidthmode: 'fraction', font: { color: text80, size: 10 } } });
+  }
+
   // промпроизводство подробно: четыре вида на одном графике, переключаются кнопками
   function ippDetail(X) {
     if (!X) { $('ippDetCol').hidden = true; return; }
@@ -399,6 +439,8 @@
     potChart(D);
     nowcastChart(D);
     table('tbVds', D.vds.quarters.map(qlab), D.vds.rows, 6);
+    baseParts(D.base_parts);
+    vdsContrib(D.vds.contrib);
 
     const X = D.ipp_detail;
     if (X && X.index_sa) {
