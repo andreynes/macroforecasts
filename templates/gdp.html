@@ -286,14 +286,16 @@
       hovertemplate: `${nf(cur.value)}% (${nf(cur.lo)} … ${nf(cur.hi)})<extra></extra>` });
     plot('chNowcast', tr, { xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80 }, categoryorder: 'array', categoryarray: x },
                             yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
-    const curTxt = cur ? `${qroman(cur.q)}: ${sg(cur.value)}% (±${nf(cur.rmse)} п.п.)${cur.model === 'fallback' ? ' — промпроизводства за квартал ещё нет, без него точность ниже' : ''}.` : '';
-    $('ncSub').textContent = `Ожидания ИБК ЦБ, промпроизводство и ВВП прошлого квартала; ${curTxt}`;
+    const R = N.rmse_oos, nb = cur ? cur.months_base.length : 0;
+    const curTxt = cur ? `${qroman(cur.q)}: ${sg(cur.value)}% (±${nf(cur.rmse)} п.п.)` +
+      (cur.model === 'fallback' ? ' — доклада Росстата за квартал ещё нет, оценка по ИБК (точность ниже)' : `, известно месяцев: ${nb} из 3`) + '.' : '';
+    $('ncSub').textContent = `Выпуск по базовым видам деятельности (Росстат) и ВВП прошлого квартала; ${curTxt}`;
     const bm = Object.entries(N.benchmarks || {}).map(([k, v]) => `${k} — ${nf(v, 2)}`).join('; ');
     $('ncMore').innerHTML = `Модель: ВВП г/г = ${nf(N.model.coef.const, 2)} + ${Object.entries(N.model.coef).filter(([k]) => k !== 'const').map(([k, v]) => `${nf(v, 2)} × ${k}`).join(' + ')} ` +
-      `(МНК по ${N.model.n_train} кв., ковидные кварталы исключены). Мониторинг ЦБ — по отчётному месяцу; квартал — среднее доступных месяцев. ` +
-      `Ошибка вне выборки (RMSE, с ${qroman(N.test_from)}): основная модель ${nf(N.rmse_oos.main, 2)} п.п., без промпроизводства ${nf(N.rmse_oos.fallback, 2)}. ` +
-      `Для сравнения: ${bm}. ИБК сам по себе уровень роста ВВП предсказывает плохо, но его ожидания вместе с промпроизводством снижают ошибку на четверть; СберИндекс точности не добавляет; кв/кв SAAR любыми рядами предсказывается плохо.` +
-      (cur ? ` В ${qroman(cur.q)} учтены: ИБК — ${cur.months_ibk.map(mlab).join(', ') || 'нет'}; промпроизводство — ${cur.months_ipp.map(mlab).join(', ') || 'нет'}.` : '');
+      `(МНК по ${N.model.n_train} кв. с 2015 г., ковидные кварталы исключены). Индекс выпуска по базовым видам — промышленность, сельское хозяйство, строительство, торговля, транспорт (доклады Росстата); квартал — среднее известных месяцев. ` +
+      `Ошибка вне выборки (RMSE, с ${qroman(N.test_from)}): известны 3 месяца квартала — ${nf(R.main_3m, 2)} п.п., 2 — ${nf(R.main_2m, 2)}, 1 — ${nf(R.main_1m, 2)}; пока месяцев нет — запасная модель по ИБК ЦБ, ${nf(R.fallback, 2)}. ` +
+      `Для сравнения: ${bm}. С базовыми отраслями ИБК и его компоненты, СберИндекс и поправка на рабочие дни точность не повышают.` +
+      (cur ? ` В ${qroman(cur.q)} учтены: базовые отрасли — ${cur.months_base.map(mlab).join(', ') || 'нет'}; ИБК — ${cur.months_ibk.map(mlab).join(', ') || 'нет'}.` : '');
   }
 
   function render(D) {
