@@ -47,6 +47,12 @@
     <div class="gdp-note mt-2" id="gapCbr"></div>
   </div></div></div>
   <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1">Наукаст ВВП, % г/г</h5>
+    <div class="small text-muted mb-2" id="ncSub"></div>
+    <div id="chNowcast" class="chart"></div>
+    <details class="gdp-more"><summary>Подробнее</summary><div class="gdp-note" id="ncMore"></div></details>
+  </div></div></div>
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">Валовая добавленная стоимость по отраслям, % г/г</h5>
     <div class="small text-muted mb-2">Росстат, ОКВЭД2, последние 6 кварталов.</div>
     <div class="table-responsive mt-2"><table class="table table-dark table-sm mb-0 gdp-heat" id="tbVds"></table></div>
@@ -265,6 +271,31 @@
     });
   }
 
+  // наукаст: столбцы — Росстат, линия — прогноз модели вне выборки, точка с интервалом ±RMSE — текущий квартал
+  function nowcastChart(D) {
+    const N = D.nowcast;
+    if (!N) { $('ncSub').textContent = 'Наукаст не посчитан.'; return; }
+    const H = N.history, cur = N.current, qsAll = H.map(r => r.q).concat(cur ? [cur.q] : []), x = qsAll.map(qlab);
+    const tr = [
+      { type: 'bar', name: 'ВВП, Росстат', x: H.map(r => qlab(r.q)), y: H.map(r => r.actual), marker: { color: PAL[0] }, hovertemplate: '%{y:.1f}' },
+      line('Наукаст (вне выборки)', H.map(r => qlab(r.q)), H.map(r => r.nowcast), 1, { mode: 'lines+markers', marker: { size: 6 } }),
+    ];
+    if (cur) tr.push({ type: 'scatter', mode: 'markers', name: `Наукаст ${qroman(cur.q)}`, x: [qlab(cur.q)], y: [cur.value],
+      marker: { size: 12, color: bgCard, line: { color: EST, width: 3 } },
+      error_y: { type: 'data', symmetric: false, array: [cur.hi - cur.value], arrayminus: [cur.value - cur.lo], color: EST, thickness: 2, width: 8 },
+      hovertemplate: `${nf(cur.value)}% (${nf(cur.lo)} … ${nf(cur.hi)})<extra></extra>` });
+    plot('chNowcast', tr, { xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80 }, categoryorder: 'array', categoryarray: x },
+                            yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
+    const curTxt = cur ? `${qroman(cur.q)}: ${sg(cur.value)}% (±${nf(cur.rmse)} п.п.)${cur.model === 'fallback' ? ' — промпроизводства за квартал ещё нет, без него точность ниже' : ''}.` : '';
+    $('ncSub').textContent = `Ожидания ИБК ЦБ, промпроизводство и ВВП прошлого квартала; ${curTxt}`;
+    const bm = Object.entries(N.benchmarks || {}).map(([k, v]) => `${k} — ${nf(v, 2)}`).join('; ');
+    $('ncMore').innerHTML = `Модель: ВВП г/г = ${nf(N.model.coef.const, 2)} + ${Object.entries(N.model.coef).filter(([k]) => k !== 'const').map(([k, v]) => `${nf(v, 2)} × ${k}`).join(' + ')} ` +
+      `(МНК по ${N.model.n_train} кв., ковидные кварталы исключены). Мониторинг ЦБ — по отчётному месяцу; квартал — среднее доступных месяцев. ` +
+      `Ошибка вне выборки (RMSE, с ${qroman(N.test_from)}): основная модель ${nf(N.rmse_oos.main, 2)} п.п., без промпроизводства ${nf(N.rmse_oos.fallback, 2)}. ` +
+      `Для сравнения: ${bm}. ИБК сам по себе уровень роста ВВП предсказывает плохо, но его ожидания вместе с промпроизводством снижают ошибку на четверть; СберИндекс точности не добавляет; кв/кв SAAR любыми рядами предсказывается плохо.` +
+      (cur ? ` В ${qroman(cur.q)} учтены: ИБК — ${cur.months_ibk.map(mlab).join(', ') || 'нет'}; промпроизводство — ${cur.months_ipp.map(mlab).join(', ') || 'нет'}.` : '');
+  }
+
   function render(D) {
     kpis(D);
     gdpChart(D);
@@ -279,6 +310,7 @@
       plot('chUse', Object.entries(u.series).map(([k, v], i) => line(k, ux, v, i, k === 'ВВП' ? { line: { color: '#fff', width: 3 } } : {})));
     }
     potChart(D);
+    nowcastChart(D);
     table('tbVds', D.vds.quarters.map(qlab), D.vds.rows, 6);
 
     const s = D.ipp_sa, sx = s.months.map(mlab);
