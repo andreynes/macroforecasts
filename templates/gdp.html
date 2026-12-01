@@ -50,8 +50,16 @@
   <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
     <h5 class="card-title mb-1">Наукаст ВВП, % г/г</h5>
     <div class="small text-muted mb-2" id="ncSub"></div>
-    <div id="chNowcast" class="chart"></div>
-    <details class="gdp-more"><summary>Подробнее</summary><div class="gdp-note" id="ncMore"></div></details>
+    <div class="row g-3">
+      <div class="col-xl-7" id="ncHistCol"><div id="chNowcast" class="chart"></div></div>
+      <div class="col-xl-5" id="ncSysCol" hidden>
+        <h6 class="mb-1" id="ncClsTitle"></h6>
+        <div id="chNcClasses" class="chart" style="height:280px"></div>
+        <div class="table-responsive mt-2"><table class="table table-dark table-sm mb-0 gdp-heat" id="tbNcRounds"></table></div>
+      </div>
+    </div>
+    <details class="gdp-more"><summary>Подробнее</summary><div class="gdp-note" id="ncMore"></div>
+      <div class="table-responsive mt-2"><table class="table table-dark table-sm mb-0 gdp-heat" id="tbNcRmse"></table></div></details>
   </div></div></div>
   <div class="col-xl-6" id="bpCol"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Выпуск по базовым видам деятельности и его составляющие, % г/г</h5>
@@ -396,7 +404,59 @@
   }
 
   // наукаст: столбцы — Росстат, линия — прогноз модели вне выборки, точка с интервалом ±RMSE — текущий квартал
+  // система наукастинга: 123 ряда → предпосылки → 5 классов моделей → веса 1/MAE → экспертная поправка
+  const RND = ['данных Росстата нет', '1 мес. Росстата', '2 мес. Росстата', '3 мес. Росстата'];
+  function nowcastSystem(S) {
+    const cur = S.pending[S.pending.length - 1], last = cur.rounds[cur.rounds.length - 1];
+    const H = S.history.filter(r => r.q >= '2021 Q1'), hx = H.map(r => qlab(r.q)), all = hx.concat(S.pending.map(p => qlab(p.q)));
+    const tr = [
+      { type: 'bar', name: 'ВВП, Росстат', x: hx, y: H.map(r => r.actual), marker: { color: PAL[0] }, hovertemplate: '%{y:.1f}' },
+      line('Наукаст: 1 мес. Росстата', hx, H.map(r => r.v1), 1, { mode: 'lines+markers', marker: { size: 5 } }),
+      line('Наукаст: 3 мес. Росстата', hx, H.map(r => r.v3), 3, { mode: 'lines+markers', marker: { size: 5 } }),
+    ];
+    S.pending.forEach(p => tr.push({ type: 'scatter', mode: 'markers', name: 'Наукаст ' + qroman(p.q), x: [qlab(p.q)], y: [p.value],
+      marker: { size: 11, color: '#fff' },
+      error_y: { type: 'data', symmetric: false, array: [p.hi - p.value], arrayminus: [p.value - p.lo], color: '#fff', thickness: 2, width: 8 },
+      hovertemplate: `${nf(p.value)}% (${nf(p.lo)} … ${nf(p.hi)})<extra></extra>` }));
+    plot('chNowcast', tr, { xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80 }, categoryorder: 'array', categoryarray: all },
+                            yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
+    // оценки классов моделей в текущем раунде; подпись — вес в итоге
+    const ks = Object.keys(last.classes), names = ks.map(k => `${S.classes[k]} · ${Math.round(last.weights[k] * 100)}%`);
+    $('ncSysCol').hidden = false;
+    $('ncClsTitle').textContent = `${qroman(cur.q)}: оценки классов моделей и их веса`;
+    plot('chNcClasses', [{ type: 'bar', orientation: 'h', x: ks.map(k => last.classes[k]), y: names, marker: { color: ks.map((k, i) => PAL[i % PAL.length]) },
+                           hovertemplate: '%{x:.2f}%<extra></extra>' }],
+         { showlegend: false, hovermode: 'closest', margin: { l: 250, r: 16, t: 22, b: 30 },
+           xaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' },
+           yaxis: { type: 'category', autorange: 'reversed', tickfont: { color: text80 } },
+           shapes: [{ type: 'line', x0: last.final, x1: last.final, yref: 'paper', y0: 0, y1: 1, line: { color: '#fff', width: 2, dash: 'dot' } }],
+           annotations: [{ x: last.final, yref: 'paper', y: 1, yanchor: 'bottom', text: `итог ${nf(last.final)}`, showarrow: false, font: { color: '#fff', size: 11 } }] });
+    $('tbNcRounds').innerHTML = `<thead><tr><th>Раунд ${qroman(cur.q)}</th><th>Итог</th><th>Интервал ±RMSE</th></tr></thead><tbody>` +
+      cur.rounds.map(r => `<tr><td>${RND[r.v]}</td><td>${sg(r.final)}%</td><td>${nf(r.lo)} … ${nf(r.hi)}</td></tr>`).join('') + '</tbody>';
+    const rt = cur.v ? `известно месяцев данных Росстата: ${cur.v} из 3` : 'данных Росстата за квартал ещё нет, только мониторинг ЦБ';
+    const ex = cur.expert_adj ? ` Модельная оценка ${sg(cur.final)}%, экспертная поправка ${sg(cur.expert_adj)} п.п.${cur.expert_comment ? ' — ' + cur.expert_comment : ''}.` : '';
+    const prev = S.pending.length > 1 ? ' ' + S.pending.slice(0, -1).map(p => `${qroman(p.q)} (Росстат ещё не опубликовал): ${sg(p.value)}%.`).join(' ') : '';
+    $('ncSub').textContent = `${qroman(cur.q)}: ${sg(cur.value)}% (${nf(cur.lo)} … ${nf(cur.hi)}) — ${rt}.${ex}${prev} ` +
+      `${S.n_series} показателя, 5 классов моделей; линии — оценки вне выборки.`;
+    const R = S.rmse, cls = Object.keys(S.classes).concat(['final']), cn = k => k === 'final' ? 'Итог' : S.classes[k];
+    $('tbNcRmse').innerHTML = `<thead><tr><th>RMSE вне выборки, п.п.</th>${['2019–2026', '2023–2026'].map(p => [0, 1, 2, 3].map(v => `<th>${p}<br>${v} мес.</th>`).join('')).join('')}</tr></thead><tbody>` +
+      cls.map(k => `<tr class="${k === 'final' ? 'tot' : ''}"><td>${cn(k)}</td>${['2019', '2023'].map(p => [0, 1, 2, 3].map(v => `<td>${nf(R[p][v][k], 2)}</td>`).join('')).join('')}</tr>`).join('') + '</tbody>';
+    const g = S.groups;
+    $('ncMore').innerHTML = `Система по схеме Банка России. <b>Показатели</b> (${S.n_series}): промпроизводство по разделам и видам ОКВЭД2 (${g.ipp}), ` +
+      `выпуск по базовым видам и его составляющие (${g.base}), розница, услуги, общепит (${g.cons}) — Росстат, % г/г; мониторинг предприятий ЦБ, SA (${g.survey}: ИБК, текущие оценки, ожидания, выпуск, спрос по 15 отраслям). ` +
+      `Последние данные: Росстат — ${mlab(S.last_hard)}, мониторинг ЦБ — ${mlab(S.last_survey)}. ` +
+      `<b>Предпосылки</b>: недостающие месяцы квартала каждого ряда — прогноз AR(2) по его истории. ` +
+      `<b>Классы моделей</b> (везде есть ВВП прошлого квартала, у последних лет больший вес — вдвое меньше каждые ${S.half_life} кв. давности): ` +
+      `парные bridge-уравнения по каждому ряду (в класс — 10 лучших по прошлой ошибке); выпуск по базовым видам отдельно (лучшая одиночная модель последних лет); ` +
+      `Bridge Elastic Net по квартальным средним всех рядов; MIDAS Elastic Net по месяцам квартала (40 рядов, сильнее всего связанных с ВВП); ` +
+      `факторная модель (общий фактор всех рядов, группы с равным весом). ` +
+      `<b>Итог</b> — среднее классов с весами 1/MAE за последние ${S.mae_window} кв. того же раунда; интервал — ±RMSE итога вне выборки (2019–2026) для этого раунда. ` +
+      `<b>Проверка</b>: квазиреальное время с ${qroman(S.test_from)} — для каждого квартала и раунда стираются данные, которых ещё не было, модели обучаются только на прошлом; ` +
+      `ряды — в нынешней редакции Росстата (исторических выпусков нет), поэтому ошибки на истории немного оптимистичны. Ковидные кварталы (${S.excl.map(qroman).join(', ')}) не используются.`;
+  }
+
   function nowcastChart(D) {
+    if (D.nowcast_system && D.nowcast_system.pending && D.nowcast_system.pending.length) return nowcastSystem(D.nowcast_system);
     const N = D.nowcast;
     if (!N) { $('ncSub').textContent = 'Наукаст не посчитан.'; return; }
     const H = N.history, cur = N.current, qsAll = H.map(r => r.q).concat(cur ? [cur.q] : []), x = qsAll.map(qlab);
