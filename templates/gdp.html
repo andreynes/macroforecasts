@@ -408,17 +408,20 @@
   const RND = ['данных Росстата нет', '1 мес. Росстата', '2 мес. Росстата', '3 мес. Росстата'];
   function nowcastSystem(S) {
     const cur = S.pending[S.pending.length - 1], last = cur.rounds[cur.rounds.length - 1];
-    const H = S.history.filter(r => r.q >= '2021 Q1'), hx = H.map(r => qlab(r.q)), all = hx.concat(S.pending.map(p => qlab(p.q)));
+    // компактные подписи кварталов: «1к21»
+    const qs = q => q.replace(/(\d{4}) Q(\d)/, (_, y, n) => n + 'к' + y.slice(2));
+    const H = S.history.filter(r => r.q >= '2021 Q1'), hx = H.map(r => qs(r.q)), all = hx.concat(S.pending.map(p => qs(p.q)));
     const tr = [
       { type: 'bar', name: 'ВВП, Росстат', x: hx, y: H.map(r => r.actual), marker: { color: PAL[0] }, hovertemplate: '%{y:.1f}' },
       line('Наукаст: 1 мес. Росстата', hx, H.map(r => r.v1), 1, { mode: 'lines+markers', marker: { size: 5 } }),
       line('Наукаст: 3 мес. Росстата', hx, H.map(r => r.v3), 3, { mode: 'lines+markers', marker: { size: 5 } }),
     ];
-    S.pending.forEach(p => tr.push({ type: 'scatter', mode: 'markers', name: 'Наукаст ' + qroman(p.q), x: [qlab(p.q)], y: [p.value],
+    S.pending.forEach(p => tr.push({ type: 'scatter', mode: 'markers', name: 'Наукаст ' + qroman(p.q), x: [qs(p.q)], y: [p.value],
       marker: { size: 11, color: '#fff' },
       error_y: { type: 'data', symmetric: false, array: [p.hi - p.value], arrayminus: [p.value - p.lo], color: '#fff', thickness: 2, width: 8 },
       hovertemplate: `${nf(p.value)}% (${nf(p.lo)} … ${nf(p.hi)})<extra></extra>` }));
-    plot('chNowcast', tr, { xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80 }, categoryorder: 'array', categoryarray: all },
+    plot('chNowcast', tr, { xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80 }, tickangle: 0, categoryorder: 'array', categoryarray: all,
+                                        tickvals: all.filter(x => /^[13]к/.test(x)) },   // подпись — у I и III кварталов
                             yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%' } });
     // оценки классов моделей в текущем раунде; подпись — вес в итоге
     const ks = Object.keys(last.classes), names = ks.map(k => `${S.classes[k]} · ${Math.round(last.weights[k] * 100)}%`);
