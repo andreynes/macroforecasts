@@ -428,7 +428,14 @@ def verify_site(section, expected):
 
 # ---------------- публикация и откат ----------------
 
+# Разделы, которые считает и публикует облачная машина (публикует всегда одна сторона). С Mac — только PUBLISH_FROM_MAC=1.
+VM_SECTIONS = {"ngd", "ruble", "analysts", "cbr_models", "inflation_monthly", "gdp", "credit", "consumer"}
+
+
 def publish(section, as_of_override=None, dry_run=False):
+    if section in VM_SECTIONS and not INSTANCE_AUTH and os.environ.get("PUBLISH_FROM_MAC") != "1" and not dry_run:
+        raise PublishError(f"раздел «{section}» публикует облачная машина (с 02.12.2026). Входные книги она берёт из "
+                           f"хранилища (Mac отправляет их сам). Если всё же нужно с Mac — PUBLISH_FROM_MAC=1 ./publish.sh {section}")
     spec = SECTIONS[section]
     log(f"=== Раздел «{section}»: проверка файлов")
     checked = {}
