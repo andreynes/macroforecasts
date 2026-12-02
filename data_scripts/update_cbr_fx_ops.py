@@ -31,9 +31,9 @@ import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_FILE = os.path.join(BASE_DIR, "data", "cbr_fx_ops.json")
-NGD_DIR = "/Users/andrejkrylov/Desktop/Совкомбанк/НГД"
+NGD_DIR = os.environ.get("NGD_DIR") or "/Users/andrejkrylov/Desktop/Совкомбанк/НГД"   # облачная машина: NGD_DIR, EXPORTERS_DIR
 START = "2023-01-01"
-EXPORTERS_DIR = "/Users/andrejkrylov/Desktop/Совкомбанк/Рубль/Модель экспортеров"
+EXPORTERS_DIR = os.environ.get("EXPORTERS_DIR") or "/Users/andrejkrylov/Desktop/Совкомбанк/Рубль/Модель экспортеров"
 # Инвестиции ФНБ, которые ЦБ будет зеркалировать в следующем полугодии (млрд руб.), и период зеркалирования.
 # I пол. 2027: размещения ФНБ в июле–октябре 2026 г. по сообщениям Минфина (июль 127,8; август 93,9; сентябрь 1,1;
 # октябрь 26,0) — оценка, пока ЦБ не объявил объём в конце декабря.

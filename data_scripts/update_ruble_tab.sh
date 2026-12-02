@@ -11,9 +11,12 @@
 # Ошибка одного шага не останавливает остальные; в конце печатается сводка.
 
 PY="${PY:-/Users/andrejkrylov/anaconda3/bin/python3}"
-SITE="/Users/andrejkrylov/Desktop/projectmacro/macro_forecast_site"
-RUB="/Users/andrejkrylov/Desktop/Совкомбанк/Рубль"
+# пути — из окружения (облачная машина: SITE_DIR, RUB_DIR, NGD_DIR; ops/vm/site_jobs.sh ruble), по умолчанию — папки Mac
+SITE="${SITE_DIR:-/Users/andrejkrylov/Desktop/projectmacro/macro_forecast_site}"
+RUB="${RUB_DIR:-/Users/andrejkrylov/Desktop/Совкомбанк/Рубль}"
 EXP="$RUB/Модель экспортеров"
+export SITE_DIR="$SITE" EXPORTERS_DIR="$EXP"
+[ -n "${NGD_DIR:-}" ] && export NGD_DIR
 RMM="$RUB/Russia Mega Model.xlsx"
 ORFR="$RUB/Операции на валютном рынке (ОРФР, сводно).xlsx"
 
@@ -39,8 +42,10 @@ step "1. Курс + прогноз (RMM)"              "$SITE" "$PY" data_script
 step "2. Декомпозиция и баланс потоков"     "$SITE" "$PY" data_scripts/update_ruble_data.py --model "$RMM" --orfr "$ORFR"
 # Шаги 3–4 (Мосбиржа) — только для просмотра на Mac: на сайт эти данные с 17.11.2026 публикует облачная машина
 # (раздел moex). publish.sh ruble их не загружает, поэтому Mac и машина не пишут одни и те же файлы.
+if [ "${SKIP_MOEX:-0}" != 1 ]; then   # на машине данные Мосбиржи считает и публикует своё задание (moex.timer)
 step "3. Фьючерсы физлиц (ALGOPACK, только локально)"  "$SITE" "$PY" data_scripts/update_futoi.py
 step "4. Объём торгов юанем (ALGOPACK, только локально)" "$SITE" "$PY" data_scripts/update_cny_volumes.py
+fi
 step "5. Потребность экспортеров"           "$EXP"  "$PY" need_model.py
 step "5а. Доля продажи выручки (считалка)" "$EXP"  "$PY" fx_sales_ratio.py
 step "6. Нефть и экспорт"                   "$EXP"  "$PY" oil_exports.py

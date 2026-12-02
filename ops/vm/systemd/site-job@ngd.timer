@@ -1,0 +1,10 @@
+# «НГД»: проверка каждый час; расчёт — при новых входных книгах (Mac шлёт сам) и раз в половину дня (до/после 16:00)
+[Unit]
+Description=Сайт: НГД — каждый час 8:35–22:35 МСК
+
+[Timer]
+OnCalendar=*-*-* 08..22:35:00 Europe/Moscow
+Persistent=true
+
+[Install]
+WantedBy=timers.target
