@@ -15,5 +15,8 @@ Environment=YC=/home/macro/yandex-cloud/bin/yc
 Environment=PUBLISH_AUTH=instance
 Environment=SITE_AUTH_LOCKBOX_ID=e6q09c2gll0osrvbi873
 Environment=PUBLISHER_NAME=macro-calc
+Environment=NGD_DIR=/home/macro/ngd
+Environment=RUB_DIR=/home/macro/rub
+Environment=FNB_OFFLINE=1
 ExecStart=/bin/bash /home/macro/macroforecasts/ops/vm/site_jobs.sh %i
 TimeoutStartSec=40min

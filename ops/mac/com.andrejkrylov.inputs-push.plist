@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Входные книги «Рубля»/«НГД» → бакет каждые 15 мин (ops/mac/push_inputs.sh). Установка:
+     cp ops/mac/com.andrejkrylov.inputs-push.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.andrejkrylov.inputs-push.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.andrejkrylov.inputs-push</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/andrejkrylov/Desktop/projectmacro/macro_forecast_site/ops/mac/push_inputs.sh</string>
+  </array>
+  <key>StartInterval</key><integer>900</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardErrorPath</key><string>/Users/andrejkrylov/Library/Logs/macro_inputs_push.err.log</string>
+</dict>
+</plist>
