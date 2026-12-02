@@ -8,6 +8,8 @@
 #   bash ops/vm/site_jobs.sh yield        # «Прогноз доходностей»/«ОФЗ»: дописать КБД Мосбиржи и FRMAX ЦБ в книгу
 #   bash ops/vm/site_jobs.sh ngd          # «НГД»: ngd_model.py (~/ngd) по входным книгам из бакета
 #   bash ops/vm/site_jobs.sh ruble        # «Рубль»: update_ruble_tab.sh без Мосбиржи (~/rub — RMM, ОРФР, модель экспортеров)
+#   bash ops/vm/site_jobs.sh exporters    # по будням 10:20: новый выпуск ОРФР ЦБ (update_orfr.py --auto) и раз в неделю —
+#                                          collect_data.py модели экспортеров; что-то изменилось → в бакет и сразу «Рубль»
 #   ngd и ruble: таймер каждый час; считают, если пришли новые входные книги (Mac шлёт их сам — inputs_sync.py push) или
 #   ещё не считали в этой половине дня (до/после 16:00 — курс ЦБ на завтра); общая блокировка — у них общие файлы НГД.
 #
@@ -15,7 +17,7 @@
 # опубликовано с Mac) → пересчитать → если файлы раздела изменились — publish.sh <раздел>, иначе ничего не публиковать.
 # Окружение (задаётся в юните): SITE_DIR, PY, YC, PUBLISH_AUTH=instance, SITE_AUTH_LOCKBOX_ID, PUBLISHER_NAME.
 set -uo pipefail
-JOB="${1:?задача: analysts | cbr_models | yield | ngd | ruble}"
+JOB="${1:?задача: analysts | cbr_models | yield | ngd | ruble | exporters}"
 SITE="${SITE_DIR:-$HOME/macroforecasts}"
 PY="${PY:-$HOME/venv/bin/python}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/site_jobs"; mkdir -p "$STATE"
@@ -101,8 +103,46 @@ ngd|ruble)
     ./publish.sh ruble --pull --extra excel/macro_main_linked.xlsx=macro_main_linked.xlsx || exit 1
     before=$(digest ruble)
     SKIP_MOEX=1 SITE_DIR="$SITE" PY="$PY" bash data_scripts/update_ruble_tab.sh || { echo "⛔ расчёт «Рубля» с ошибками — не публикую"; exit 1; }
+    "$PY" data_scripts/inputs_sync.py push || echo "⚠ считалка доли продаж не отправлена в бакет (копия для Mac)"
   fi
   publish_if_changed "$JOB" "$before" && echo "$KEY" > "$STATE/$JOB.done"
+  ;;
+exporters)
+  # Сводный ОРФР и «Данные для модели экспортеров» пишет машина (inputs_sync: владелец vm — Mac их только забирает)
+  EXP="$RUB_DIR/Модель экспортеров"
+  SVOD="$RUB_DIR/Операции на валютном рынке (ОРФР, сводно).xlsx"
+  OUT="$EXP/Данные для модели экспортеров.xlsx"
+  exec 8>"$STATE/rub_ngd.lock"; flock -w 2400 8 || { echo "⏭ другая задача Рубль/НГД идёт слишком долго"; exit 0; }
+  "$PY" data_scripts/inputs_sync.py pull || { echo "⛔ входные книги из бакета не забраны — не считаю"; exit 1; }
+  ( cd "$EXP" && git pull -q --ff-only ) || echo "⚠ git pull модели экспортеров не прошёл — считаю прежним кодом"
+  RC=0; changed=0
+  s0=$(sha256sum "$SVOD")
+  "$PY" data_scripts/update_orfr.py --auto || { echo "⛔ проверка ОРФР не прошла"; RC=1; }
+  [ "$(sha256sum "$SVOD")" != "$s0" ] && { changed=1; orfr_new=1; }
+  week=$(TZ=Europe/Moscow date +%G-W%V)
+  if [ "${orfr_new:-0}" = 1 ] || [ "$(cat "$STATE/exporters.done" 2>/dev/null)" != "$week" ] || [ "${FORCE:-0}" = 1 ]; then
+    prev="$STATE/exporters_prev.xlsx"; cp -p "$OUT" "$prev"
+    if ( cd "$EXP" && COLLECT_STRICT=1 "$PY" collect_data.py ); then
+      echo "$week" > "$STATE/exporters.done"
+      # книга пишется заново при каждом запуске (время создания внутри) — сравниваем содержимое листов
+      same=$("$PY" - "$prev" "$OUT" <<'PY'
+import sys, pandas as pd
+a, b = (pd.read_excel(p, sheet_name=None, header=None) for p in sys.argv[1:3])
+print(int(a.keys() == b.keys() and all(a[k].equals(b[k]) for k in a)))
+PY
+)
+      if [ "$same" = 1 ]; then cp -p "$prev" "$OUT"; echo "Данные модели экспортеров не изменились."; else changed=1; fi
+    else
+      echo "⛔ collect_data.py с ошибками — «Данные для модели экспортеров» прежние"; cp -p "$prev" "$OUT"; RC=1
+    fi
+  fi
+  if [ "$changed" = 1 ]; then
+    "$PY" data_scripts/inputs_sync.py push || RC=1        # на машине — только её файлы (ОРФР, данные экспортеров, raw/bonds)
+    flock -u 8
+    rm -f "$STATE/ruble.done"
+    bash "$0" ruble || RC=1                                # «Рубль» сразу по новым данным
+  fi
+  exit $RC
   ;;
 *) echo "неизвестная задача: $JOB"; exit 2 ;;
 esac

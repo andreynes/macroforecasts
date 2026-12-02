@@ -58,7 +58,7 @@ URL: https://bba2agi0c621jbhicgod.containers.yandexcloud.net/ . Общий за�
   (`_main_book()`, `af._analyst_file()`, `yf._cached_read_excel()`). Кеш книг по mtime на монтировании работает.
 - Изменение в бакете доходит до сайта за 1–4 мин; пока расходится, экземпляры контейнера отвечают по-разному.
 - Раздел `moex` (futoi_households.json, cny_volumes.json) с 17.11.2026 публикует ОБЛАЧНАЯ МАШИНА (таймер moex,
-  пн–пт 19:30 МСК, inflation/tools/run_moex_vm.sh); раздел `ruble` их не содержит, update_ruble_tab.sh считает их
+  пн–пт 19:30 и вт–сб 08:10 МСК — фьючерсы за вчера, inflation/tools/run_moex_vm.sh); раздел `ruble` их не содержит, update_ruble_tab.sh считает их
   на Mac только локально. Откат раздела трогает только файлы, которые сейчас в нём.
 - С 20.11.2026 данных НЕТ ни в git, ни в образе (`.gitignore`, `.dockerignore`): `data/*.json` и 5 книг (macro_main_linked,
   analyst_forecasts, yield_forecast_data, «Денежный рынок – Ставки_исправлено_v2», «Условия кредитования ЦБ») — только бакет.
@@ -104,8 +104,15 @@ URL: https://bba2agi0c621jbhicgod.containers.yandexcloud.net/ . Общий за�
   `FNB_OFFLINE=1`. Пути: SITE_DIR, NGD_DIR, RUB_DIR, EXPORTERS_DIR (по умолчанию — Mac). Сверка 02.12: 7 JSON — бит в бит.
 - `publish.py`: VM_SECTIONS (ngd, ruble, analysts, cbr_models, inflation_monthly, gdp, credit, consumer) с Mac не публикуются
   (только `PUBLISH_FROM_MAC=1`). `update_ruble_tab.sh --publish` на Mac: push книг + запуск site-job@ruble на машине.
-- На Mac остаются: macro (листы пользователя → update_macro.py → publish macro), правка книги доходностей (перед правкой
-  `./publish.sh yield --pull`), collect_data.py (раз в месяц) и update_orfr.py — их результат уходит на машину сам.
+- С 02.12.2026 и ОРФР/модель экспортеров на машине: `site_jobs.sh exporters` (будни 10:20) — `update_orfr.py --auto` (страница ЦБ
+  analytics/finstab/orfr, выпуск новее README сводного файла → перенос) и раз в ISO-неделю `collect_data.py` (COLLECT_STRICT=1:
+  блок с ошибкой — книга прежняя; сравнение по содержимому листов); изменилось → `inputs_sync.py push` и сразу задача ruble.
+  У файлов inputs_sync есть владелец: сводный ОРФР, «Данные для модели экспортеров», raw/bonds, считалка (её пишет задача ruble и
+  отправляет push) — vm (Mac их забирает `pull`
+  в push_inputs.sh и не отправляет), остальное — mac. raw/ модели экспортеров (кэш 1-НОМ, кредиты ЦБ — обновляются раз в 20 дн.)
+  на машине лежит на диске (засеян с Mac 02.12).
+- На Mac остаются: macro (листы пользователя → update_macro.py → publish macro — только по словам «обновил прогнозы»), правка
+  книги доходностей (перед правкой `./publish.sh yield --pull`).
 - Пакеты машины — `requirements-vm.txt` репозитория инфляции (uv: `~/.uvtool/bin/uv pip install --python ~/venv/bin/python …`).
 
 ## Облачная машина расчётов `macro-calc` (шаг 3 — перенос расчётов; с 15.11.2026, расчёты пока не запущены)
@@ -150,7 +157,7 @@ URL: https://bba2agi0c621jbhicgod.containers.yandexcloud.net/ . Общий за�
    `/api/ruble/fx_sales_ratio`, в разделе publish `ruble`).
 7. `update_cbr_fx_ops.py` → `cbr_fx_ops.json` (факт ЦБ flikvid; прогноз БП — `forecast.bp_ops_forecast`; текущий месяц —
    Urals/Brent/курс MTD; `FNB_INVEST`). 8. проверка NaN. 9. (`--publish`) `./publish.sh ruble`.
-Новый ОРФР ЦБ (~10-го числа, `~/Downloads/ORFR_ГГГГ-М.xlsx`): `update_orfr.py <файл>` → шаг 2.
+Новый ОРФР ЦБ (~10-го числа) с 02.12.2026 забирает машина (`update_orfr.py --auto`); вручную — `update_orfr.py <файл>` → шаг 2.
 14.11.2026 пользователь сказал из «рублёвой» сессии «пока ничего не выкладывать» — `--publish` (бывш. `--deploy`) только по явной просьбе.
 
 ## Правила для данных

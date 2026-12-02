@@ -10,6 +10,12 @@
 Папки: NGD_DIR (НГД), RUB_DIR (Рубль; «Модель экспортеров» — внутри). По умолчанию — папки Mac.
 Доступ к бакету — как у publish.py (Mac: ключ macro-publisher; машина: PUBLISH_AUTH=instance).
 Книга, которую не удаётся открыть (сохраняется прямо сейчас), не отправляется — уйдёт в следующий раз.
+
+Кто пишет файл (с 02.12.2026): книги пользователя — Mac; сводный ОРФР (update_orfr.py --auto), «Данные для модели
+экспортеров» и raw/bonds (collect_data.py) — машина (site_jobs.sh exporters), считалка доли продаж (fx_sales_ratio.py) —
+машина (site_jobs.sh ruble). Каждая сторона отправляет только свои
+файлы и забирает только чужие: Mac (launchd) — push + pull, машина — pull перед расчётом, push после своих расчётов.
+Сторона — по PUBLISH_AUTH (instance → машина) или INPUTS_SIDE=mac|vm.
 """
 import glob
 import gzip
@@ -30,19 +36,21 @@ RUB_DIR = os.environ.get("RUB_DIR") or "/Users/andrejkrylov/Desktop/Совком
 PREFIX = "inputs"
 STATE = os.path.expanduser(os.environ.get("INPUTS_STATE", "~/.config/macro/inputs_push_state.json"))
 
-# (ключ в бакете без префикса, папка, путь или маска внутри папки)
+SIDE = os.environ.get("INPUTS_SIDE") or ("vm" if os.environ.get("PUBLISH_AUTH") == "instance" else "mac")
+
+# (ключ в бакете без префикса, папка, путь внутри папки, кто пишет: mac | vm)
 INPUTS = [
-    ("ngd", NGD_DIR, "НГД_входные_данные.xlsx"),
-    ("ngd", NGD_DIR, "НГД файл Минфина.xlsx"),
-    ("ruble", RUB_DIR, "Russia Mega Model.xlsx"),
-    ("ruble", RUB_DIR, "Данные по рублю.xlsx"),
-    ("ruble", RUB_DIR, "Операции на валютном рынке (ОРФР, сводно).xlsx"),
-    ("ruble", RUB_DIR, "Доля продаж валютной выручки (считалка).xlsx"),
-    ("ruble", RUB_DIR, "Модель экспортеров/Данные для модели экспортеров.xlsx"),
+    ("ngd", NGD_DIR, "НГД_входные_данные.xlsx", "mac"),
+    ("ngd", NGD_DIR, "НГД файл Минфина.xlsx", "mac"),
+    ("ruble", RUB_DIR, "Russia Mega Model.xlsx", "mac"),
+    ("ruble", RUB_DIR, "Данные по рублю.xlsx", "mac"),
+    ("ruble", RUB_DIR, "Операции на валютном рынке (ОРФР, сводно).xlsx", "vm"),
+    ("ruble", RUB_DIR, "Доля продаж валютной выручки (считалка).xlsx", "vm"),     # пишет fx_sales_ratio.py (задача ruble)
+    ("ruble", RUB_DIR, "Модель экспортеров/Данные для модели экспортеров.xlsx", "vm"),
 ]
 # папки — одним архивом (1160 файлов облигаций по одному слались бы ~40 мин); архив побайтно стабилен: без времени и владельцев
-DIRS = [("ruble", RUB_DIR, "Модель экспортеров/raw/bonds"),
-        ("ngd", NGD_DIR, ".fnb_cache")]            # сообщения Минфина о ФНБ: машине minfin.gov.ru не отвечает
+DIRS = [("ruble", RUB_DIR, "Модель экспортеров/raw/bonds", "vm"),
+        ("ngd", NGD_DIR, ".fnb_cache", "mac")]     # сообщения Минфина о ФНБ: машине minfin.gov.ru не отвечает
 
 
 def md5(path):
@@ -53,10 +61,12 @@ def md5(path):
     return h.hexdigest()
 
 
-def local_files():
-    """[(ключ в бакете, локальный путь)] — по маскам; для push — только существующие файлы."""
+def local_files(owner=None):
+    """[(ключ в бакете, локальный путь)] — по маскам; owner — только файлы этой стороны."""
     out = []
-    for grp, base, rel in INPUTS:
+    for grp, base, rel, own in INPUTS:
+        if owner and own != owner:
+            continue
         paths = sorted(glob.glob(os.path.join(base, rel))) if "*" in rel else [os.path.join(base, rel)]
         for p in paths:
             out.append((f"{PREFIX}/{grp}/{os.path.relpath(p, base)}", p))
@@ -105,7 +115,7 @@ def push():
     except (OSError, ValueError):
         state = {}
     sent = 0
-    for key, path in local_files():
+    for key, path in local_files(SIDE):
         if not os.path.isfile(path):
             print(f"  нет файла     {path}")
             continue
@@ -122,8 +132,8 @@ def push():
             print(f"  отправлен     {key}")
         state[key] = d
     with tempfile.TemporaryDirectory() as tmp:
-        for grp, base, rel in DIRS:
-            if not os.path.isdir(os.path.join(base, rel)):
+        for grp, base, rel, own in DIRS:
+            if own != SIDE or not os.path.isdir(os.path.join(base, rel)):
                 continue
             key, arc = dir_key(grp, rel), os.path.join(tmp, "a.tar.gz")
             build_archive(base, rel, arc)
@@ -161,8 +171,8 @@ def pull():
         seen = json.load(open(PULL_STATE))
     except (OSError, ValueError):
         seen = {}
-    items = [(f"{PREFIX}/{g}/{rel}", os.path.join(base, rel), False) for g, base, rel in INPUTS]
-    items += [(dir_key(g, rel), os.path.join(base, rel), True) for g, base, rel in DIRS]
+    items = [(f"{PREFIX}/{g}/{rel}", os.path.join(base, rel), False) for g, base, rel, own in INPUTS if own != SIDE]
+    items += [(dir_key(g, rel), os.path.join(base, rel), True) for g, base, rel, own in DIRS if own != SIDE]
     changed = 0
     with tempfile.TemporaryDirectory() as tmp:
         for key, path, is_dir in items:
@@ -193,13 +203,14 @@ def pull():
 
 def status():
     P.ensure_yc()
-    for grp, base, rel in DIRS:
-        print(f"  {'есть' if P.bucket_head(dir_key(grp, rel)) else 'НЕТ '}  {dir_key(grp, rel)} (архив папки)")
+    for grp, base, rel, own in DIRS:
+        print(f"  {'есть' if P.bucket_head(dir_key(grp, rel)) else 'НЕТ '}  [{own}] {dir_key(grp, rel)} (архив папки)")
+    own_of = {f"{PREFIX}/{g}/{rel}": own for g, base, rel, own in INPUTS}
     for key, path in local_files():
         head = P.bucket_head(key)
         rem = head.get("etag", "").strip('"') if head else "—"
         loc = md5(path) if os.path.isfile(path) else "—"
-        print(f"  {'=' if loc == rem else '≠'}  {key}")
+        print(f"  {'=' if loc == rem else '≠'}  [{own_of.get(key, '?')}] {key}")
 
 
 if __name__ == "__main__":

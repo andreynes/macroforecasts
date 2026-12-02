@@ -1,0 +1,10 @@
+# Новый выпуск ОРФР ЦБ (публикуется ~10-го) и раз в неделю — данные модели экспортеров (collect_data.py). 02.12.2026.
+[Unit]
+Description=Сайт: ОРФР ЦБ и данные модели экспортеров (macro-calc)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 10:20:00 Europe/Moscow
+Persistent=false
+
+[Install]
+WantedBy=timers.target

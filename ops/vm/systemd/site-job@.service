@@ -1,4 +1,4 @@
-# Вкладка сайта на облачной машине: ops/vm/site_jobs.sh <задача> (analysts | cbr_models | yield). 02.12.2026.
+# Вкладка сайта на облачной машине: ops/vm/site_jobs.sh <задача> (analysts | cbr_models | yield | ngd | ruble | exporters). 02.12.2026.
 [Unit]
 Description=Сайт: задача %i (macro-calc)
 Wants=network-online.target
@@ -19,4 +19,4 @@ Environment=NGD_DIR=/home/macro/ngd
 Environment=RUB_DIR=/home/macro/rub
 Environment=FNB_OFFLINE=1
 ExecStart=/bin/bash /home/macro/macroforecasts/ops/vm/site_jobs.sh %i
-TimeoutStartSec=40min
+TimeoutStartSec=90min

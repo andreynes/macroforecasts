@@ -1,5 +1,5 @@
 #!/bin/bash
-# Mac → бакет: входные книги «Рубля» и «НГД» (launchd com.andrejkrylov.inputs-push, каждые 15 мин; 02.12.2026).
+# Mac → бакет: входные книги «Рубля» и «НГД» (и обратно — файлы, которые пишет машина) (launchd com.andrejkrylov.inputs-push, каждые 15 мин; 02.12.2026).
 # Считает и публикует эти вкладки облачная машина (ops/vm/site_jobs.sh ngd|ruble), книги берёт из бакета.
 # Плюс сообщения Минфина о ФНБ (машине minfin.gov.ru не отвечает): со 2-го по 8-й рабочий день, пока нет сообщения
 # за прошлый месяц, не чаще раза в 6 часов и только 11–20 ч — поиск на сайте Минфина, новые сообщения — в кэш .fnb_cache.
@@ -20,4 +20,7 @@ STAMP="$HOME/.config/macro/fnb_last_check"
   fi
   OUT=$("$PY" "$SITE/data_scripts/inputs_sync.py" push 2>&1)
   if ! echo "$OUT" | grep -q "^Отправлено книг: 0$"; then echo "[$(date '+%F %T')]"; echo "$OUT"; fi
+  # обратно — файлы, которые пишет машина (сводный ОРФР, данные модели экспортеров, raw/bonds): копия на Mac
+  OUT=$("$PY" "$SITE/data_scripts/inputs_sync.py" pull 2>&1)
+  if ! echo "$OUT" | grep -q "изменилось 0$"; then echo "[$(date '+%F %T')] с машины:"; echo "$OUT"; fi
 } >> "$HOME/Library/Logs/macro_inputs_push.log" 2>&1
