@@ -41,3 +41,5 @@ analyst_forecasts.xlsx
 yield_forecast_data.xlsx
 Денежный рынок – Ставки_исправлено_v2.xlsx
 Условия кредитования ЦБ.xlsx
+# копии файлов, заменённых publish.sh --pull (облачная машина)
+*.before-pull

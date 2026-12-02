@@ -85,6 +85,19 @@ URL: https://bba2agi0c621jbhicgod.containers.yandexcloud.net/ . Общий за�
   кеш по (путь, mtime) — `_export_main_only()`.
 - Этап D (инфляция) — 15.11.2026. Дальше — этап E (GitHub Actions + Lockbox) — только после подтверждения.
 
+## Облачная машина считает и публикует сама (с 02.12.2026, просьба пользователя: «максимально автономно в облаке»)
+- Бакет — источник правды: перед расчётом машина берёт текущие файлы раздела (`publish.sh <раздел> --pull [--extra ключ=путь]`;
+  заменённый файл — рядом `.before-pull`), публикует, только если результат изменился.
+- `ops/vm/site_jobs.sh analysts|cbr_models|yield` + юниты `ops/vm/systemd/site-job@.service`, таймеры: analysts — 9:10–21:10
+  каждые 3 ч (Google-таблица, сравнение по содержимому листов); cbr_models — каждый час 8:25–22:25, расчёт раз в день и после новой
+  книги «Макропрогнозов» в бакете (метка `~/.local/state/site_jobs/cbr_models.done`; data/raw модели после расчёта — к версии git);
+  yield — 9:40 (update_kbd.py, update_frmax.py дописывают книгу из бакета).
+- Месячная инфляция — `inflation-month.timer` (12:00, 19:05, 21:00; репозиторий инфляции, `tools/run_monthly_vm.sh`); launchd Mac
+  выключен (plist — `~/.config/macro/launchd_moved_to_vm/`).
+- На Mac остаются вкладки с ручными входными книгами: macro (листы пользователя), ruble (RMM, ОРФР, модель экспортеров),
+  ngd (входные книги НГД). Книгу доходностей правят на Mac — перед правкой `./publish.sh yield --pull`.
+- Пакеты машины — `requirements-vm.txt` репозитория инфляции (uv: `~/.uvtool/bin/uv pip install --python ~/venv/bin/python …`).
+
 ## Облачная машина расчётов `macro-calc` (шаг 3 — перенос расчётов; с 15.11.2026, расчёты пока не запущены)
 `ssh macro-calc` (84.252.129.65, пользователь macro, ключ `~/.ssh/macro_calc_ed25519`). Переносятся инфляция, графики
 бюллетеней ЦБ, Мосбиржа (futoi, cny_volumes); остальное — на Mac. Секреты — Lockbox `macro-site-auth`, `algopack-token`
