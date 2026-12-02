@@ -116,7 +116,10 @@ URL: https://bba2agi0c621jbhicgod.containers.yandexcloud.net/ . Общий за�
 - Пакеты машины — `requirements-vm.txt` репозитория инфляции (uv: `~/.uvtool/bin/uv pip install --python ~/venv/bin/python …`).
 
 ## Облачная машина расчётов `macro-calc` (шаг 3 — перенос расчётов; с 15.11.2026, расчёты пока не запущены)
-`ssh macro-calc` (84.252.129.65, пользователь macro, ключ `~/.ssh/macro_calc_ed25519`). Переносятся инфляция, графики
+`ssh macro-calc` (84.252.129.65, пользователь macro, ключ `~/.ssh/macro_calc_ed25519`). С 02.12.2026 у macro (расчёты, бот) НЕТ
+sudo; администрирование — `ssh macro-calc-admin` (пользователь macroadm, тот же ключ, sudo без пароля; копия прежнего правила —
+/home/macroadm/90-cloud-init-users.bak-20261202). macro может только запускать (start) site-job@*.service
+(polkit `ops/vm/polkit/60-macro-site-jobs.rules`) и юниты кнопки бота (50-macro-bot-refresh.rules); юниты ставить через macroadm. Переносятся инфляция, графики
 бюллетеней ЦБ, Мосбиржа (futoi, cny_volumes); остальное — на Mac. Секреты — Lockbox `macro-site-auth`, `algopack-token`
 (читать по id). Подробно — CLAUDE.md папки «Инфляция», раздел «Облачная машина расчётов». Публикует всегда одна сторона.
 Сайт на машине — одна копия `~/macroforecasts` (git, только чтение; `git pull --ff-only`; данные в ней не в git):

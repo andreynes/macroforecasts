@@ -1,0 +1,10 @@
+// Пользователь macro (расчёты, бот) — без sudo с 02.12.2026. Ему можно только ЗАПУСКАТЬ задания сайта site-job@<задача>.service
+// (systemctl start, без sudo): так Mac (update_ruble_tab.sh --publish) просит машину посчитать «Рубль» сразу.
+// Остановка, перезапуск, другие службы — нет. Установка (администратор macroadm):
+//   ssh macro-calc-admin 'sudo install -m644 /home/macro/macroforecasts/ops/vm/polkit/60-macro-site-jobs.rules /etc/polkit-1/rules.d/'
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "macro"
+            && action.lookup("verb") == "start" && /^site-job@[a-z_]+\.service$/.test(action.lookup("unit") || "")) {
+        return polkit.Result.YES;
+    }
+});

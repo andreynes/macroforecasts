@@ -71,7 +71,7 @@ if [ "$PUBLISH" = "1" ]; then
   else
     # с 02.12.2026 «Рубль» публикует облачная машина: Mac отправляет входные книги и просит машину посчитать сейчас
     step "9. Книги → хранилище, расчёт и публикация — на облачной машине" "$SITE" bash -c \
-      "'$PY' data_scripts/inputs_sync.py push && ssh -o ConnectTimeout=20 macro-calc 'rm -f ~/.local/state/site_jobs/ruble.done; sudo -n systemctl start --no-block site-job@ruble.service' && echo 'Машина посчитает и опубликует «Рубль» за ~2–5 мин (journalctl -u site-job@ruble на машине).'"
+      "'$PY' data_scripts/inputs_sync.py push && ssh -o ConnectTimeout=20 macro-calc 'rm -f ~/.local/state/site_jobs/ruble.done; systemctl start --no-block site-job@ruble.service' && echo 'Машина посчитает и опубликует «Рубль» за ~2–5 мин (journalctl -u site-job@ruble на машине).'"
   fi
 fi
 

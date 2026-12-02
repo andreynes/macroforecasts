@@ -49,7 +49,7 @@ analysts)
   ./publish.sh analysts --pull || exit 1
   before=$(digest analysts)
   tmp=$(mktemp --suffix=.xlsx)
-  curl -sfL -m 300 -o "$tmp" "https://docs.google.com/spreadsheets/d/16sNSTaFOL3SmIlTUMGBWGUztAmlizwdsm8-FEAU1p6g/export?format=xlsx" \
+  curl -sfL -m 300 --retry 3 --retry-delay 20 --retry-all-errors -o "$tmp" "https://docs.google.com/spreadsheets/d/16sNSTaFOL3SmIlTUMGBWGUztAmlizwdsm8-FEAU1p6g/export?format=xlsx" \
     || { echo "⛔ Google-таблица не скачалась"; rm -f "$tmp"; exit 1; }
   sz=$(stat -c %s "$tmp")
   if [ "$sz" -lt 50000 ] || [ "$(head -c 2 "$tmp")" != "PK" ]; then
