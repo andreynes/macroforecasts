@@ -1,0 +1,10 @@
+# «Модели ЦБ»: проверка каждый час; расчёт — раз в день и после новой книги «Макропрогнозов»
+[Unit]
+Description=Сайт: модели ЦБ — каждый час 8:25–22:25 МСК
+
+[Timer]
+OnCalendar=*-*-* 08..22:25:00 Europe/Moscow
+Persistent=true
+
+[Install]
+WantedBy=timers.target

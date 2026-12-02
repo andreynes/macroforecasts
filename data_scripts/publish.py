@@ -527,6 +527,40 @@ def rollback(section):
     log(f"Готово: раздел «{section}» возвращён к предыдущей публикации.")
 
 
+def pull(section, extra=()):
+    """Забрать из бакета текущие файлы раздела в папку сайта (02.12.2026: бакет — источник правды для расчётов облачной
+    машины; перед расчётом машина берёт то, что сейчас на сайте, — в том числе опубликованное с Mac). Совпадает — не
+    трогает; отличается — заменяет (прежний файл — рядом с суффиксом .before-pull). extra — доп. ключи бакета
+    (ключ=путь), например книга макропрогноза для «Моделей ЦБ»."""
+    ensure_yc()
+    spec = SECTIONS[section] if section else {"files": {}}
+    files = dict(spec["files"])
+    for e in extra:
+        k, _, rel = e.partition("=")
+        files[k] = rel or os.path.basename(k)
+    log(f"=== Забираю из бакета: {section or ''} {' '.join(extra)}".rstrip())
+    changed = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for key, rel in files.items():
+            path = os.path.join(SITE_DIR, rel)
+            tmpf = os.path.join(tmp, os.path.basename(rel))
+            if not bucket_get(key, tmpf):
+                if key in spec.get("optional", ()):
+                    log(f"  нет в бакете  {key}  (необязательный)")
+                    continue
+                raise PublishError(f"нет в бакете: {key}")
+            if os.path.isfile(path) and sha256(path) == sha256(tmpf):
+                log(f"  совпадает     {rel}")
+                continue
+            if os.path.isfile(path):
+                shutil.copy2(path, path + ".before-pull")
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            shutil.move(tmpf, path)
+            changed += 1
+            log(f"  обновлён      {rel}")
+    log(f"Забрано из бакета: изменилось файлов {changed}")
+
+
 def main():
     p = argparse.ArgumentParser(description="Публикация данных сайта в бакет Object Storage")
     p.add_argument("section", nargs="?", choices=sorted(SECTIONS))
@@ -534,7 +568,16 @@ def main():
     p.add_argument("--as-of", help="дата данных для manifest.json (ГГГГ-ММ-ДД), если не подходит определённая автоматически")
     p.add_argument("--list", action="store_true", help="показать разделы и их файлы")
     p.add_argument("--dry-run", action="store_true", help="вхолостую: без загрузки в бакет и записи manifest.json")
+    p.add_argument("--pull", action="store_true", help="не публиковать, а забрать текущие файлы раздела из бакета")
+    p.add_argument("--extra", action="append", default=[], help="с --pull: доп. файл «ключ_в_бакете=путь_в_папке_сайта»")
     a = p.parse_args()
+    if a.pull:
+        try:
+            pull(a.section, a.extra)
+        except PublishError as e:
+            log(f"!!! ОШИБКА: {e}")
+            return 1
+        return 0
     if a.list or not a.section:
         for name, spec in SECTIONS.items():
             log(f"{name}: " + ", ".join(spec["files"].values()))

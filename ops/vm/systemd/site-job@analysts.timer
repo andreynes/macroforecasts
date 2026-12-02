@@ -1,0 +1,10 @@
+# «Прогнозы аналитиков»: Google-таблица — каждые 3 часа днём (публикуется, только если таблица изменилась)
+[Unit]
+Description=Сайт: прогнозы аналитиков — 9:10, 12:10, 15:10, 18:10, 21:10 МСК
+
+[Timer]
+OnCalendar=*-*-* 09,12,15,18,21:10:00 Europe/Moscow
+Persistent=true
+
+[Install]
+WantedBy=timers.target

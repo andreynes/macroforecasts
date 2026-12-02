@@ -1,0 +1,19 @@
+# Вкладка сайта на облачной машине: ops/vm/site_jobs.sh <задача> (analysts | cbr_models | yield). 02.12.2026.
+[Unit]
+Description=Сайт: задача %i (macro-calc)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=macro
+WorkingDirectory=/home/macro/macroforecasts
+Environment=PYTHONHASHSEED=0
+Environment=SITE_DIR=/home/macro/macroforecasts
+Environment=PY=/home/macro/venv/bin/python
+Environment=YC=/home/macro/yandex-cloud/bin/yc
+Environment=PUBLISH_AUTH=instance
+Environment=SITE_AUTH_LOCKBOX_ID=e6q09c2gll0osrvbi873
+Environment=PUBLISHER_NAME=macro-calc
+ExecStart=/bin/bash /home/macro/macroforecasts/ops/vm/site_jobs.sh %i
+TimeoutStartSec=40min

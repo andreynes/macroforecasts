@@ -1,0 +1,10 @@
+# «Прогноз доходностей»/«ОФЗ»: КБД Мосбиржи (завершённые дни) и FRMAX ЦБ (декады)
+[Unit]
+Description=Сайт: доходности — ежедневно 9:40 МСК
+
+[Timer]
+OnCalendar=*-*-* 09:40:00 Europe/Moscow
+Persistent=true
+
+[Install]
+WantedBy=timers.target
