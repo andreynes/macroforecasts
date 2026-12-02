@@ -39,9 +39,8 @@ SCHEDULES: Dict[str, Dict] = {
     "inflation_monthly": {"kind": "age", "green_days": 35, "red_days": 50,
                           "label": "машина: релиз Росстата (ср/пт, 5–28 число) и бюллетень ЦБ"},
     "moex": {"kind": "workdays", "hm": (19, 30), "grace_h": 2, "label": "пн–пт 19:30"},
-    # Ниже — предложение (расписаний нет, публикуются вручную с Mac)
-    "ruble": {"kind": "age", "green_days": 7, "red_days": 14, "label": "вручную, ~раз в неделю"},
-    "ngd": {"kind": "age", "green_days": 7, "red_days": 14, "label": "вручную, ~раз в неделю"},
+    "ruble": {"kind": "age", "green_days": 3, "red_days": 7, "label": "машина: 2 раза в день и после новых книг"},
+    "ngd": {"kind": "age", "green_days": 3, "red_days": 7, "label": "машина: 2 раза в день и после новых книг"},
     "macro": {"kind": "age", "green_days": 35, "red_days": 62, "label": "вручную, ~раз в месяц"},
     "cbr_models": {"kind": "age", "green_days": 35, "red_days": 62, "label": "машина: раз в день и после «Макропрогнозов»"},
     "analysts": {"kind": "age", "green_days": 35, "red_days": 62, "label": "машина: Google-таблица, 5 раз в день (если изменилась)"},

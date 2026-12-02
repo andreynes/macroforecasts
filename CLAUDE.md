@@ -94,8 +94,18 @@ URL: https://bba2agi0c621jbhicgod.containers.yandexcloud.net/ . Общий за�
   yield — 9:40 (update_kbd.py, update_frmax.py дописывают книгу из бакета).
 - Месячная инфляция — `inflation-month.timer` (12:00, 19:05, 21:00; репозиторий инфляции, `tools/run_monthly_vm.sh`); launchd Mac
   выключен (plist — `~/.config/macro/launchd_moved_to_vm/`).
-- На Mac остаются вкладки с ручными входными книгами: macro (листы пользователя), ruble (RMM, ОРФР, модель экспортеров),
-  ngd (входные книги НГД). Книгу доходностей правят на Mac — перед правкой `./publish.sh yield --pull`.
+- С 02.12.2026 «Рубль» и «НГД» тоже на машине: `site_jobs.sh ngd|ruble`, таймеры каждый час (8:35/8:45–22:35/22:45), расчёт —
+  при новых входных книгах или раз в половину дня (до/после 16:00), общая блокировка. Входные книги — `data_scripts/inputs_sync.py`:
+  Mac `push` (launchd `com.andrejkrylov.inputs-push` = `ops/mac/push_inputs.sh`, каждые 15 мин; список — INPUTS/DIRS: RMM, ОРФР,
+  «Данные по рублю», считалка, данные модели экспортеров, raw/bonds и .fnb_cache архивами, книги НГД) → `s3://…/inputs/`;
+  машина `pull` в ~/rub, ~/ngd. Код НГД и модели экспортеров — git, remote `macro-calc:git/ngd.git`, `macro-calc:git/exporters.git`
+  (GitHub-репозиториев нет: создание через API не разрешено); на машине клоны ~/ngd, ~/rub/Модель экспортеров — `git pull`.
+  minfin.gov.ru машине отвечает 503 → ФНБ: Mac `fnb_minfin.py --check` в push_inputs.sh (2–8 раб. день, раз в 6 ч), машина
+  `FNB_OFFLINE=1`. Пути: SITE_DIR, NGD_DIR, RUB_DIR, EXPORTERS_DIR (по умолчанию — Mac). Сверка 02.12: 7 JSON — бит в бит.
+- `publish.py`: VM_SECTIONS (ngd, ruble, analysts, cbr_models, inflation_monthly, gdp, credit, consumer) с Mac не публикуются
+  (только `PUBLISH_FROM_MAC=1`). `update_ruble_tab.sh --publish` на Mac: push книг + запуск site-job@ruble на машине.
+- На Mac остаются: macro (листы пользователя → update_macro.py → publish macro), правка книги доходностей (перед правкой
+  `./publish.sh yield --pull`), collect_data.py (раз в месяц) и update_orfr.py — их результат уходит на машину сам.
 - Пакеты машины — `requirements-vm.txt` репозитория инфляции (uv: `~/.uvtool/bin/uv pip install --python ~/venv/bin/python …`).
 
 ## Облачная машина расчётов `macro-calc` (шаг 3 — перенос расчётов; с 15.11.2026, расчёты пока не запущены)
@@ -127,7 +137,7 @@ URL: https://bba2agi0c621jbhicgod.containers.yandexcloud.net/ . Общий за�
 | Прогнозы аналитиков | `analyst_forecasts.xlsx` | выгрузка Google Sheet `16sNSTaFOL3SmIlTUMGBWGUztAmlizwdsm8-FEAU1p6g/export?format=xlsx` |
 | Модели ЦБ `/cbr-models` | `data/cbr_models.json` | `models/taylor_rule/src/export_site.py` — запускать ПОСЛЕ каждого update_macro.py |
 | НГД `/ngd` | `data/ngd_dashboard.json` | `~/Desktop/Совкомбанк/НГД/ngd_model.py` |
-| Рубль `/ruble` | `data/ruble_page.json` (декомпозиция, баланс потоков, пересмотр, снимок; `/api/ruble/page`) + `data/ruble_fx.json`, `futoi_households.json`, `cny_volumes.json`, `exporters_need.json`, `oil_exports.json`, `cbr_fx_ops.json` | конвейер ниже |
+| Рубль `/ruble` (с 02.12 считает машина) | `data/ruble_page.json` (декомпозиция, баланс потоков, пересмотр, снимок; `/api/ruble/page`) + `data/ruble_fx.json`, `futoi_households.json`, `cny_volumes.json`, `exporters_need.json`, `oil_exports.json`, `cbr_fx_ops.json` | конвейер ниже |
 
 ## Вкладка «Рубль» — конвейер `bash data_scripts/update_ruble_tab.sh [--publish]` (`--deploy` — старое имя того же)
 1. `update_fx.py --model RMM` → `ruble_fx.json`: факт ЦБ; текущий месяц — MTD, если прошло >10 дней (`MTD_MIN_DAYS`);
