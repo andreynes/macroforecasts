@@ -24,7 +24,9 @@ HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 CBR_KEYRATE = "https://www.cbr.ru/hd_base/KeyRate/"
 CBR_INFL = "https://www.cbr.ru/hd_base/infl/"
-ROSSTAT_GDP = "https://rosstat.gov.ru/storage/mediabank/VVP_kvartal_s_1995-{year}.xlsx"
+ROSSTAT_GDP = "https://rosstat.gov.ru/storage/mediabank/VVP_kvartal_s{sep}1995-{year}.xlsx"   # Росстат пишет то s_1995, то s-1995
+# Mac Росстат не пускает (403) — тогда копия с облачной машины: её качает расчёт вкладки «ВВП» (~/gdp, вт/пт)
+GDP_VM_COPY = "macro-calc:gdp/raw/rosstat_vvp_kvartal.xlsx"
 
 
 def _cbr_table(url: str, date_from: str, date_to: str) -> pd.DataFrame:
@@ -54,13 +56,22 @@ def download_gdp(path: Path) -> None:
     # Сертификат rosstat.gov.ru выпущен российским УЦ, которого нет в certifi,
     # поэтому качаем системным curl (он использует системное хранилище сертификатов).
     # Росстат меняет год в имени файла по мере обновления — пробуем от текущего года назад.
+    import time
     for year in range(dt.date.today().year + 1, 2022, -1):
-        url = ROSSTAT_GDP.format(year=year)
-        res = subprocess.run(["curl", "-sfL", "-m", "300", "-A", HEADERS["User-Agent"], "-o", str(path), url])
-        if res.returncode == 0 and path.read_bytes()[:2] == b"PK":
-            print(f"ВВП: {url}")
-            return
-    raise RuntimeError("Не удалось скачать квартальный ВВП с сайта Росстата")
+        for sep in ("-", "_"):
+            url = ROSSTAT_GDP.format(sep=sep, year=year)
+            res = subprocess.run(["curl", "-sfL", "-m", "300", "-A", HEADERS["User-Agent"], "-o", str(path), url])
+            if res.returncode == 0 and path.read_bytes()[:2] == b"PK":
+                print(f"ВВП: {url}")
+                return
+            time.sleep(2)
+    tmp = path.with_suffix(".vm.xlsx")
+    res = subprocess.run(["scp", "-q", "-o", "ConnectTimeout=20", GDP_VM_COPY, str(tmp)])
+    if res.returncode == 0 and tmp.read_bytes()[:2] == b"PK":
+        tmp.replace(path)
+        print(f"ВВП: Росстат недоступен — копия с облачной машины ({GDP_VM_COPY})")
+        return
+    raise RuntimeError("Не удалось скачать квартальный ВВП с сайта Росстата (и копии с облачной машины нет)")
 
 
 CBR_FORECAST_PAGES = ["https://www.cbr.ru/dkp/cal_mp/", "https://www.cbr.ru/dkp/mp_dec/decision_key_rate/"]
