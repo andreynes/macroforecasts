@@ -7,6 +7,20 @@
   .ngd-big.fact { color: var(--blue); }
   .ngd-day { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
   .ngd-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ngd-sub { font-size: .8rem; font-weight: 700; color: var(--text-80); margin: .7rem 0 .1rem; }
+  #fnbTable th, #fnbTable td { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; font-size: .84rem; padding: .35rem .55rem; }
+  #fnbTable th:first-child, #fnbTable td:first-child { text-align: left; position: sticky; left: 0; z-index: 1; background: #151a28 !important; box-shadow: inset -1px 0 0 rgba(255,255,255,.12), 6px 0 8px -6px rgba(0,0,0,.6); }
+  #fnbTable thead th:first-child { z-index: 3; background: #121623 !important; }
+  #fnbTable .hb { border-right: 1px solid rgba(255,255,255,.3); }
+  #fnbTable tr.sec td { text-align: left; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-80); background: transparent !important; box-shadow: none; position: static; }
+  #fnbTable tr.sec .sec-t { position: sticky; left: .55rem; }
+  #fnbHalfTable th, #fnbHalfTable td { white-space: nowrap; font-size: .84rem; padding: .35rem .55rem; font-variant-numeric: tabular-nums; }
+  #fnbHalfTable thead th { color: var(--text-80); font-weight: 600; }
+  #fnbTable thead th { position: sticky; top: 0; z-index: 2; background: #121623 !important; color: var(--text-80); font-weight: 600; vertical-align: bottom; }
+  #fnbTable thead th .tax { display: block; font-weight: 400; font-size: .72rem; opacity: .8; }
+  #fnbTable tr.l0 td { font-weight: 700; border-top: 1px solid rgba(255,255,255,.3); }
+  .ngd-period { font-size: 1.35rem; font-weight: 700; }
+  .ngd-assume { font-size: .74rem; color: var(--text-80); opacity: .8; line-height: 1.45; }
   .ngd-chip { display: inline-block; font-size: .78rem; padding: .2rem .6rem; border-radius: 999px; margin: 0 .3rem .35rem 0;
               background: rgba(76, 175, 80, .14); color: #8fd694; }
   .ngd-chip.warn { background: rgba(255, 213, 79, .12); color: #ffd54f; }
@@ -104,6 +118,19 @@
       </div>
     </div>
   </div>
+  <div class="col-12" id="fnbCard" style="display:none">
+    <div class="card glass shadow-soft">
+      <div class="card-body">
+        <h5 class="card-title mb-1">Использование средств ФНБ по месяцам, млрд ₽</h5>
+        <div class="ngd-note mt-0 mb-2">По информационным сообщениям Минфина «О результатах размещения средств ФНБ». Остатки — на конец месяца.</div>
+        <div class="table-responsive">
+          <table class="table table-dark table-sm align-middle mb-0" id="fnbTable"></table>
+        </div>
+        <div id="fnbHalves"></div>
+        <div class="ngd-note mt-2" id="fnbFoot"></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -122,50 +149,53 @@
   const chips = fl => fl.map(f => `<span class="ngd-chip${f.warn ? " warn" : ""}">${f.text}</span>`).join("");
 
   function renderHero(D) {
-    const h = D.hero, hf = D.hero_fact;
+    const h = D.hero, hf = D.hero_fact, cn = D.cbr_next;
+    // объёмы ЦБ известны до конца полугодия; дальше — предварительная оценка по данным ФНБ
+    const cbrNext = cn ? `Объёмы ЦБ определены до ${cn.end}. С ${cn.first} будут другие (ЦБ объявит в конце полугодия); предварительно ≈<b>${sg(cn.net, 2)}</b> в день: регулярные ${sg(cn.reg, 2)} (нетто-вложения ФНБ за ${cn.fnb_half} ${sg(cn.fnb_net, 0)} млрд${cn.complete ? "" : ` по ${cn.fnb_upto}`})${cn.sale != null ? `, нерегулярные ${sg(cn.irr, 2)} (ФНБ на дефицит в ${cn.sale_year} г. ${nf(cn.sale, 0)} млрд — равными долями в ${cn.sale_year + 1} г.)` : ""}` : "";
     if (h) {
+      const cbrDay = h.cbr ? h.cbr.reg + h.cbr.irr : 0, net = h.day + cbrDay;
       $("ngdHero").innerHTML = `
         <div class="col-12 col-lg-6">
-          <div class="ngd-eyebrow mb-2">Ожидаемые операции Минфина · ${h.month}</div>
-          <div class="d-flex align-items-baseline flex-wrap gap-3 mb-2">
-            <span class="ngd-big fc">${sg(h.total)}</span><span class="text-secondary">млрд ₽ ${h.total >= 0 ? "покупка" : "продажа"}</span>
+          <div class="ngd-eyebrow mb-2">Операции на валютном рынке · Минфин + Банк России · прогноз</div>
+          <div class="d-flex align-items-baseline flex-wrap gap-3 mb-1">
+            <span class="ngd-big fc">${sg(net, 1)}</span><span class="text-secondary">млрд ₽ в день · ${net >= 0 ? "покупка" : "продажа"} валюты</span>
           </div>
-          <div class="ngd-day mb-2">${sg(h.day, 2)} <span class="small fw-normal">млрд ₽ в день · ${h.n} раб. дн.</span></div>
-          ${h.cbr ? `<div class="mb-1">С учётом операций Банка России (${sg(h.cbr.reg, 2)} регулярные${h.cbr.irr ? `, ${sg(h.cbr.irr, 2)} нерегулярные` : ""}) на рынке: <b>${sg(h.cbr.net, 2)} млрд ₽ в день</b></div>` : ""}
-          <div class="mb-3">Объявление <b>${h.announce}</b>, операции <b>${h.start} – ${h.end}</b></div>
-          <div>${chips(h.flags)}</div>
+          <div class="ngd-period mb-2">с ${h.start} по ${h.end}</div>
+          <div class="text-secondary small mb-2">Минфин ${sg(h.day, 2)}${h.cbr ? ` · ЦБ регулярные ${sg(h.cbr.reg, 2)} · ЦБ нерегулярные ${sg(h.cbr.irr, 2)}` : ""} млрд ₽ в день · ${h.n} раб. дн. · объявление Минфина ${h.announce}</div>
+          ${h.band50 ? `<div class="mb-2">Диапазон: <b>${sg(h.band50[0] / h.n + cbrDay, 1)} … ${sg(h.band50[1] / h.n + cbrDay, 1)}</b> млрд ₽ в день с вероятностью 50%, ${sg(h.band80[0] / h.n + cbrDay, 1)} … ${sg(h.band80[1] / h.n + cbrDay, 1)} — 80% <span class="text-secondary small">(по ошибкам прогноза Минфина за ${h.band_n} мес.)</span></div>` : ""}
+          <div class="ngd-assume">Пока оценено: ${h.flags.filter(f => f.warn).map(f => f.text).join(" · ")}</div>
         </div>
         <div class="col-12 col-lg-6 ngd-bridge">
-          <div class="ngd-eyebrow mb-2">Из чего складывается</div>
-          <div class="ngd-row"><span>Оценка Минфина за прошлый месяц без НДД (стр. 24)</span><span class="ngd-num">${sg(h.anchor)}</span></div>
-          <div class="ngd-row"><span>Изменение НГД без НДД по модели (к прогнозу прошлого месяца на дату объявления)</span><span class="ngd-num">${sg(h.dF)}</span></div>
-          ${h.dB ? `<div class="ngd-row"><span>Изменение базового объёма</span><span class="ngd-num">${sg(-h.dB)}</span></div>` : ""}
-          <div class="ngd-row"><span>НДД: ⅓ отклонения ожидаемого от базового</span><span class="ngd-num">${sg(h.d3)}</span></div>
-          <div class="ngd-row sum"><span>Ожидаемые доп. НГД (стр. 24)</span><span class="ngd-num">${sg(h.exp)}</span></div>
-          <div class="ngd-row"><span>Корректировка: пересмотр прогноза прошлого месяца после объявления (ФАС и др.)</span><span class="ngd-num">${sg(h.revision)}</span></div>
-          ${h.corr_ndd ? `<div class="ngd-row"><span>Корректировка: досчётка аванса НДД</span><span class="ngd-num">${sg(h.corr_ndd)}</span></div>` : ""}
-          <div class="ngd-row sum"><span>Объём операций</span><span class="ngd-num">${sg(h.total)}</span></div>
-          ${h.rng ? `<div class="ngd-note">Нетбэки ФАС пока оценены ${h.rng_how}: операции от ${sg(h.rng[0])} до ${sg(h.rng[1])} млрд.</div>` : ""}
-          ${h.scen ? `<div class="ngd-note">Если факт НГД прошлого месяца совпадёт с прогнозом модели, корректировка составит ${sg(h.scen.corr)} млрд, и операции будут ${sg(h.scen.total)} млрд (${sg(h.scen.day, 2)} в день).</div>` : ""}
+          <div class="ngd-eyebrow mb-2">Из чего складывается · млрд ₽</div>
+          ${h.F_base != null ? `<div class="ngd-row"><span>Превышение НГД ${h.month_gen || ""} над базовыми (при $${h.base_px})</span><span class="ngd-num">${sg(h.exp)}</span></div>
+          <div class="ngd-assume">модель ${nf(h.F_non, 0)} − база ${nf(h.F_base, 0)}${h.d3 ? ` + НДД ${sg(h.d3, 0)}` : ""}</div>` :
+          `<div class="ngd-row"><span>Ожидаемые доп. НГД ${h.month_gen || ""}</span><span class="ngd-num">${sg(h.exp)}</span></div>`}
+          <div class="ngd-row"><span>Корректировка за ${h.prev_acc || "прошлый месяц"}</span><span class="ngd-num">${sg(h.corr)}</span></div>
+          <div class="ngd-assume">50% нашего пересмотра ${sg(h.revision_full, 0)}${h.corr_ndd ? ` + досчёт НДД ${sg(h.corr_ndd, 0)}` : ""}${h.scen && h.F_non_prev != null && h.b_prev != null ? `. Риск: превышение за ${h.prev_acc} ${sg(h.F_non_prev - h.b_prev, 0)} вместо ожидавшихся Минфином ${sg(h.anchor, 0)} → ${sg((h.exp + h.scen.corr + h.corr_ndd) / h.n, 1)} в день` : ""}</div>
+          <div class="ngd-row sum"><span>Минфин · ${sg(h.day, 2)} в день</span><span class="ngd-num">${sg(h.total)}</span></div>
+          ${h.cbr ? `<div class="ngd-row"><span>ЦБ в день: регулярные ${sg(h.cbr.reg, 2)}, нерегулярные ${sg(h.cbr.irr, 2)}</span><span class="ngd-num">${sg(h.cbr.reg + h.cbr.irr, 2)}</span></div>
+          <div class="ngd-assume">${cbrNext || `до ${h.cbr_end || "конца полугодия"}; новые объёмы ЦБ объявит в конце полугодия`}</div>
+          <div class="ngd-row sum"><span>Итого на рынке, в день</span><span class="ngd-num">${sg(net, 2)}</span></div>` : ""}
           <div class="ngd-note">Средняя ошибка метода на истории: ±${nf(D.mae_fx)} млрд за месяц (${D.n_fx} мес.).</div>
         </div>`;
     } else if (hf) {
       const err = hf.model != null ? hf.total - hf.model : null;
       $("ngdHero").innerHTML = `
         <div class="col-12 col-lg-6">
-          <div class="ngd-eyebrow mb-2">Операции Минфина · ${hf.month} · объявлено</div>
-          <div class="d-flex align-items-baseline flex-wrap gap-3 mb-2">
-            <span class="ngd-big fact">${sg(hf.total)}</span><span class="text-secondary">млрд ₽ ${hf.total >= 0 ? "покупка" : "продажа"}</span>
+          <div class="ngd-eyebrow mb-2">Операции Минфина · объявлено ${hf.announce}</div>
+          <div class="d-flex align-items-baseline flex-wrap gap-3 mb-1">
+            <span class="ngd-big fact">${sg(hf.day, 1)}</span><span class="text-secondary">млрд ₽ в день · ${hf.day >= 0 ? "покупка" : "продажа"} валюты</span>
           </div>
-          <div class="ngd-day mb-2">${sg(hf.day, 2)} <span class="small fw-normal">млрд ₽ в день · ${hf.n} раб. дн.</span></div>
-          ${hf.cbr_net != null ? `<div class="mb-1">С учётом операций Банка России на рынке: <b>${sg(hf.cbr_net, 2)} млрд ₽ в день</b></div>` : ""}
-          <div class="mb-3">Объявление <b>${hf.announce}</b>, операции <b>${hf.start} – ${hf.end}</b></div>
-          <span class="ngd-chip">прогноз операций на ${hf.next} появится, когда наберётся 10 торговых дней цены Urals за ${hf.next_tax}</span>
+          <div class="ngd-period mb-2">с ${hf.start} по ${hf.end}</div>
+          <div class="text-secondary small mb-2">${hf.n} раб. дн. · всего ${sg(hf.total, 0)} млрд ₽</div>
+          ${hf.cbr_net != null ? `<div class="mb-1">С учётом операций Банка России на рынке: <b>${sg(hf.cbr_net, 2)} млрд ₽ в день</b> <span class="text-secondary small">(ЦБ ${sg(hf.reg + hf.irr, 2)})</span></div>` : ""}
+          ${cbrNext ? `<div class="ngd-assume mb-2">${cbrNext}</div>` : ""}
+          <span class="ngd-assume">Прогноз операций на ${hf.next} появится, когда наберётся 10 торговых дней цены Urals за ${hf.next_tax}</span>
         </div>
         <div class="col-12 col-lg-6 ngd-bridge">
           <div class="ngd-eyebrow mb-2">Сверка с прогнозом модели · факт / модель</div>
-          <div class="ngd-row"><span>Ожидаемые доп. НГД (стр. 24)</span><span class="ngd-num">${sg(hf.exp)} / ${sg(hf.model_exp)}</span></div>
-          <div class="ngd-row"><span>Корректировка за прошлый месяц (стр. 25)</span><span class="ngd-num">${sg(hf.corr)} / ${sg(hf.model_corr)}</span></div>
+          <div class="ngd-row"><span>Ожидаемые доп. НГД месяца</span><span class="ngd-num">${sg(hf.exp)} / ${sg(hf.model_exp)}</span></div>
+          <div class="ngd-row"><span>Корректировка за прошлый месяц</span><span class="ngd-num">${sg(hf.corr)} / ${sg(hf.model_corr)}</span></div>
           <div class="ngd-row sum"><span>Объём операций</span><span class="ngd-num">${sg(hf.total)} / ${sg(hf.model)}</span></div>
           <div class="ngd-note">${err != null ? `Ошибка прогноза: ${sg(err)} млрд (${sg(err / hf.n, 2)} в день). ` : ""}Прогноз модели — расчёт до объявления, по данным, известным на тот момент.</div>
         </div>`;
@@ -224,6 +254,49 @@
         (x.reg != null ? `<br>ЦБ регулярные: ${sg(x.reg, 2)}<br>ЦБ нерегулярные: ${sg(x.irr, 2)}` : "")), true);
   }
 
+  function renderFnb(D) {
+    const F = D.fnb;
+    if (!F || !F.length) return;
+    $("fnbCard").style.display = "";
+    const MN = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+    const z = v => v ? nf(v) : "—";
+    const tr = v => v == null ? "—" : nf(v / 1000, 2);
+    // месяцы по столбцам (последние справа), показатели по строкам
+    const hb = r => r.month[1] === 6 || r.month[1] === 12;          // граница полугодия
+    const cls = (r, extra = "") => ` class="${[hb(r) ? "hb" : "", extra].join(" ").trim()}"`;
+    const head = `<thead><tr><th>млрд ₽</th>${F.map(r => `<th${cls(r)}>${MN[r.month[1] - 1]}<span class="tax">${r.month[0]}</span></th>`).join("")}</tr></thead>`;
+    const line = (label, f, rc = "") => `<tr class="${rc}"><td>${label}</td>${F.map(r => `<td${cls(r)}>${f(r)}</td>`).join("")}</tr>`;
+    const sec = t => `<tr class="sec"><td colspan="${F.length + 1}"><span class="sec-t">${t}</span></td></tr>`;
+    let tb = "<tbody>";
+    tb += sec("Движение за месяц");
+    tb += line("Продано юаней и золота на дефицит бюджета", r => z(r.sale));
+    tb += line("Вложено (облигации, депозиты, акции)", r => z(r.place));
+    tb += line("Возвращено (погашения, возвраты)", r => z(r.redeem));
+    tb += line("Нетто-вложения за месяц", r => r.net != null ? sg(r.net) : "—", "l0");
+    tb += line("Нетто накопленным с начала полугодия", r => r.net_cum != null ? sg(r.net_cum) : "—", "l0");
+    tb += line("Доходы ФНБ, зачисленные в бюджет", r => z(r.income));
+    tb += line("Пополнение валютой с доп. НГД", r => r.topup_cny ? `${nf(r.topup_cny)} млрд CNY + ${nf(r.topup_gold)} т` : "—");
+    tb += sec("Остатки на конец месяца");
+    tb += line("ФНБ, трлн ₽", r => tr(r.total), "l0");
+    tb += line("ФНБ, % ВВП", r => r.total_gdp != null ? nf(r.total_gdp) : "—");
+    tb += line("Ликвидная часть, трлн ₽", r => tr(r.liquid), "l0");
+    tb += line("Ликвидная часть, % ВВП", r => r.liquid_gdp != null ? nf(r.liquid_gdp) : "—");
+    tb += line("Юани, млрд CNY", r => r.cny != null ? nf(r.cny) : "—");
+    tb += line("Золото, т", r => r.gold != null ? nf(r.gold) : "—");
+    $("fnbTable").innerHTML = head + tb + "</tbody>";
+    const fw = $("fnbTable").parentElement, fEnd = () => { fw.scrollLeft = fw.scrollWidth; };
+    fEnd(); requestAnimationFrame(fEnd); setTimeout(fEnd, 300);
+    const H = D.fnb_halves || [];
+    $("fnbHalves").innerHTML = H.length ? `<div class="ngd-eyebrow mt-3 mb-1">Нетто-вложения за полугодие → регулярные продажи ЦБ в следующем полугодии</div>
+      <div class="table-responsive"><table class="table table-dark table-sm mb-0" id="fnbHalfTable"><thead><tr><th>Полугодие</th><th>Нетто-вложения, млрд ₽</th><th>Учтено ЦБ, млрд ₽</th><th>Продажи ЦБ в следующем полугодии</th></tr></thead><tbody>
+      ${H.slice().reverse().map(h => `<tr><td>${h.label}${h.complete ? "" : ` <span class="text-secondary">(по ${h.upto})</span>`}</td><td><b>${sg(h.net)}</b></td><td>${h.cbr != null ? nf(h.cbr) : "—"}</td>
+        <td>${h.cbr_reg != null ? `${h.next}: <b>${sg(h.cbr_reg, 2)}</b> млрд ₽/день` : `${h.next}: ≈<b>${sg(h.per_day, 2)}</b> млрд ₽/день <span class="text-secondary">(${h.complete ? "оценка" : "если до конца полугодия вложений не будет"}; ${h.days} раб. дн.)</span>`}</td></tr>`).join("")}
+      </tbody></table></div>` : "";
+    $("fnbFoot").innerHTML = `Последние месяцы — справа; вертикальная линия — граница полугодия. Продажа юаней и золота — выручка зачислена на единый счёт бюджета для финансирования дефицита.
+      Пополнение — раз в год (июнь) в ФНБ зачисляется валюта, купленная по бюджетному правилу на доп. НГД. Доходы ФНБ в августе — в основном дивиденды Сбербанка.
+      Сообщение за ${MN[(F[F.length - 1].month[1]) % 12]} Минфин опубликует в первой половине следующего месяца.`;
+  }
+
   function renderTable(D) {
     const cols = D.cols;
     const first = (c, i) => c.fc && !(cols[i - 1] || {}).fc;
@@ -244,8 +317,8 @@
     tb += `<tr class="sec"><td colspan="${n}"><span class="sec-t">Валютные операции Минфина (месяц объявления)</span></td></tr>`;
     tb += fxRow("Объём операций", x => sg(x.total), "l0");
     tb += fxRow("В день", x => sg(x.day, 2), "l1");
-    tb += fxRow("Ожидаемые доп. НГД (стр. 24)", x => sg(x.exp), "l1");
-    tb += fxRow("Корректировка (стр. 25)", x => sg(x.corr), "l1");
+    tb += fxRow("Ожидаемые доп. НГД месяца", x => sg(x.exp), "l1");
+    tb += fxRow("Корректировка за прошлый месяц", x => sg(x.corr), "l1");
     tb += fxRow("Модель на тот момент", x => x.fc ? "" : (x.model == null ? "—" : sg(x.model)), "sub");
     const cbRow = (label, fn, cls) => `<tr class="${cls}"><td>${label}</td>` + cols.map((c, i) => cell(c, i, c.cbr ? fn(c.cbr, c) : "")).join("") + `</tr>`;
     tb += `<tr class="sec"><td colspan="${n}"><span class="sec-t">Банк России, млрд ₽ в день (период операций того же месяца)</span></td></tr>`;
@@ -257,6 +330,10 @@
     tb += `<tr class="l1"><td>Urals для налогообложения, $/барр</td>` + cols.map((c, i) => cell(c, i, nf(c.U, 2) + (c.U_est ? `<span class="est">*</span>` : ""))).join("") + `</tr>`;
     tb += `<tr class="l1"><td>Курс ЦБ, ₽/$</td>` + cols.map((c, i) => cell(c, i, nf(c.P, 2))).join("") + `</tr></tbody>`;
     $("ngdTable").innerHTML = th + tb;
+    // сразу показываем последние месяцы и прогноз; влево листается только история
+    const tw = $("ngdTable").parentElement;
+    const toEnd = () => { tw.scrollLeft = tw.scrollWidth; };
+    toEnd(); requestAnimationFrame(toEnd); setTimeout(toEnd, 300);
     $("ngdFoot").innerHTML = `<div><b>Как читать.</b> НГД месяца поступления — это налоги за предыдущий месяц (НДПИ и акциз уплачиваются до 28-го числа следующего месяца, авансы НДД — в апреле, июле и октябре, годовой НДД — в марте). Операции показаны в месяце объявления: с 5-го рабочего дня этого месяца по 4-й рабочий день следующего.</div>
       <div class="mt-1"><b>Банк России.</b> Факт — данные ЦБ о факторах ликвидности (совокупные операции по бюджетному правилу с учётом собственных операций ЦБ), среднее за дни расчётов периода. Прогноз — прогноз Минфина плюс объявленные ЦБ регулярные и нерегулярные операции.</div>
       <div class="mt-1"><b>Модель на тот момент</b> — прогноз, посчитанный только по данным, которые были известны до публикации Минфина. Расчёт: модель НГД по формулам НК РФ (НДПИ, акциз и демпфер, НДД), калибровка эффективных объёмов по факту Минфина.</div>`;
@@ -264,7 +341,7 @@
 
   fetch(API).then(r => r.json()).then(D => {
     if (D.error) { $("ngdError").textContent = D.error; $("ngdError").hidden = false; return; }
-    renderHero(D); renderKpis(D); renderCharts(D); renderTable(D);
+    renderHero(D); renderKpis(D); renderCharts(D); renderTable(D); renderFnb(D);
   }).catch(e => { $("ngdError").textContent = "Не удалось загрузить данные НГД: " + e; $("ngdError").hidden = false; });
 })();
 </script>
