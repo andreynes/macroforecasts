@@ -151,7 +151,7 @@
   function renderHero(D) {
     const h = D.hero, hf = D.hero_fact, cn = D.cbr_next;
     // объёмы ЦБ известны до конца полугодия; дальше — предварительная оценка по данным ФНБ
-    const cbrNext = cn ? `Объёмы ЦБ определены до ${cn.end}. С ${cn.first} будут другие (ЦБ объявит в конце полугодия); предварительно ≈<b>${sg(cn.net, 2)}</b> в день: регулярные ${sg(cn.reg, 2)} (нетто-вложения ФНБ за ${cn.fnb_half} ${sg(cn.fnb_net, 0)} млрд${cn.complete ? "" : ` по ${cn.fnb_upto}`})${cn.sale != null ? `, нерегулярные ${sg(cn.irr, 2)} (ФНБ на дефицит в ${cn.sale_year} г. ${nf(cn.sale, 0)} млрд — равными долями в ${cn.sale_year + 1} г.)` : ""}` : "";
+    const cbrNext = cn ? `Объёмы ЦБ определены до ${cn.end}. С ${cn.first} будут другие (ЦБ объявит в конце полугодия); предварительно ≈<b>${sg(cn.net, 2)}</b> в день: регулярные ${sg(cn.reg, 2)} (нетто-вложения ФНБ за ${cn.fnb_half} ${sg(cn.fnb_net, 0)} млрд${cn.complete ? "" : ` по ${cn.fnb_upto}`})${cn.sale == null ? "" : cn.sale > 0 ? `, нерегулярные ${sg(cn.irr, 2)} (траты ФНБ на дефицит вне бюджетного правила в ${cn.sale_year} г. ${nf(cn.sale, 0)} млрд — равными долями в ${cn.sale_year + 1} г.)` : `, нерегулярные ≈0 (ФНБ в ${cn.sale_year} г. продавался только по бюджетному правилу: ${nf(cn.sale_all, 0)} млрд при продажах по правилу ≈${nf(cn.sale_bp, 0)})`}` : "";
     if (h) {
       const cbrDay = h.cbr ? h.cbr.reg + h.cbr.irr : 0, net = h.day + cbrDay;
       $("ngdHero").innerHTML = `
