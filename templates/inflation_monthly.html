@@ -150,7 +150,7 @@
   /* Закреплённая шапка (даты) при вертикальной прокрутке */
   table.datatab thead th {
     position: sticky; top: 0; z-index: 3;
-    background: rgba(18, 22, 35, 0.94);
+    background: rgb(18, 22, 35);
     vertical-align: bottom; padding-bottom: 12px;
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
   }
@@ -161,10 +161,13 @@
   table.datatab th.rowlabel, table.datatab td.rowlabel {
     text-align: left; white-space: nowrap;
     position: sticky; left: 0; z-index: 1;
-    background: rgba(18, 22, 35, 0.94); padding-right: 20px;
+    background: rgb(18, 22, 35); padding-right: 20px;
   }
   table.datatab thead th.rowlabel { z-index: 4; } /* угловая ячейка — поверх обеих осей */
   table.datatab td.avg3, table.datatab th.avg3 { border-left: 2px solid rgba(255, 255, 255, 0.10); }
+  /* 03.12.2026: месяц, которого ещё нет у ЦБ, — оценка по недельным данным (MONTH_PRELIM) */
+  table.datatab td.prelim, table.datatab th.prelim { border-left: 2px dashed rgba(122, 92, 255, 0.55); }
+  table.datatab td.prelim { font-style: italic; background: rgba(122, 92, 255, 0.07) !important; }
 
   tr.band td {
     background: var(--band-bg); color: var(--band-text); font-weight: 700;
@@ -178,6 +181,8 @@
   tr.indent-0 { border-top: 1px solid rgba(255, 255, 255, 0.06); }
 
   table.datatab tbody tr:not(.band):nth-child(even) td { background: rgba(255, 255, 255, 0.015); }
+  /* закреплённая колонка названий — непрозрачная и на чётных строках (иначе при прокрутке видны цифры под ней) */
+  table.datatab tbody tr:not(.band):nth-child(even) td.rowlabel { background: rgb(21, 25, 38); }
   table.datatab tbody tr:not(.band):hover td { background: rgba(122, 92, 255, 0.12) !important; }
 
   td.pos { color: var(--text-primary); }
@@ -200,6 +205,7 @@
       </div>
       <div class="section-note" id="metricNote" style="margin-bottom:10px;"></div>
       <div class="table-wrap" id="table1Wrap"></div>
+      <div class="section-note" id="prelimNote" style="margin-top:10px; display:none;"></div>
     </div>
 
     <div class="section-title">Сезонно сглаженный рост цен, % м/м SAAR</div>
@@ -300,6 +306,34 @@
 // Данные страницы — data/inflation_monthly.json (на сайт: publish.sh inflation_monthly), загрузка из /api/inflation/monthly.
 let LATEST, TABLE1, CONTRIB_LATEST, CONTRIB_AVG3, CONTRIB_LATEST_LABEL, WATERFALL_LATEST, WATERFALL_AVG3, SAAR_HISTORY, CORE_SAAR_BAND, DEMAND_SUPPLY, DEMAND_SUPPLY_CBR, FX_SENSITIVITY, FX_SENSITIVITY_DDKP, ALL_SAAR, DIFFUSION;
 const INFLATION_DATA_URL = "{{ url_for('api_inflation_monthly') }}";
+const INFLATION_PRELIM_URL = "{{ url_for('api_inflation_prelim') }}";
+let PRELIM_NOTE = '';
+
+// 03.12.2026: столбцы «оценка по недельным данным» для месяцев, которых ещё нет у ЦБ (вставляются перед «ср. 3 мес.»)
+function addPrelimColumns(P) {
+  const MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const months = ((P && P.months) || []).filter(m => m.rows && Object.keys(m.rows).length
+                                                 && !TABLE1.columns.some(c => c.key === m.month));
+  if (!months.length) return;
+  let at = TABLE1.columns.findIndex(c => c.type === 'avg3');
+  if (at < 0) at = TABLE1.columns.length;
+  const parts = [];
+  months.forEach(m => {
+    const [y, mo] = m.month.split('-');
+    const label = `${MON[+mo - 1]} ${y.slice(2)}*`;
+    TABLE1.columns.splice(at, 0, { type: 'prelim', key: m.month, label });
+    TABLE1.rows.forEach(r => {
+      const v = m.rows[r.label];
+      r.cols.splice(at, 0, { mm: v ? v.mm : null, saar: v ? v.saar : null, yoy: null });
+    });
+    at++;
+    const [ly, lm, ld] = m.last_week.split('-');
+    parts.push(`${label.slice(0, -1)} — ${m.weeks} нед. по ${ld}.${lm}.${ly}`);
+  });
+  PRELIM_NOTE = `* Предварительная оценка по недельным данным Росстата (${parts.join('; ')}): модель v5, калибровка к месячным `
+    + 'рядам ЦБ (медианы — без калибровки); секции целиком — взвешенная сумма частей. SAAR — по фактическому числу дней '
+    + 'недель месяца, % м/м — эквивалент за 1/12 года. После публикации ЦБ столбец заменится официальными данными.';
+}
 function initInflationPage() {
 (function () {
   const root = document.querySelector('.viz-root');
@@ -937,7 +971,7 @@ function initInflationPage() {
 
       let html = '<table class="datatab"><thead><tr><th class="rowlabel"></th>';
       cols.forEach(c => {
-        const cls = 'rot' + (c.type === 'avg3' ? ' avg3' : '');
+        const cls = 'rot' + (c.type === 'avg3' ? ' avg3' : '') + (c.type === 'prelim' ? ' prelim' : '');
         html += `<th class="${cls}"><div>${c.label.replace('\\n', ' ')}</div></th>`;
       });
       html += '</tr></thead><tbody>';
@@ -949,7 +983,7 @@ function initInflationPage() {
           const i = TABLE1.columns.indexOf(c);
           const cell = r.cols[i];
           const v = cell[spec.key];
-          const cls = [c.type === 'avg3' ? 'avg3' : '', v === null || v === undefined ? 'na' : (v >= 0 ? 'pos' : 'neg')].filter(Boolean).join(' ');
+          const cls = [c.type === 'avg3' ? 'avg3' : '', c.type === 'prelim' ? 'prelim' : '', v === null || v === undefined ? 'na' : (v >= 0 ? 'pos' : 'neg')].filter(Boolean).join(' ');
           html += `<td class="${cls}">${spec.fmt(v)}</td>`;
         });
         html += '</tr>';
@@ -957,6 +991,11 @@ function initInflationPage() {
       html += '</tbody></table>';
       wrap.innerHTML = html;
       noteEl.textContent = spec.bandLabel;
+      const pn = document.getElementById('prelimNote');
+      pn.textContent = PRELIM_NOTE;
+      pn.style.display = PRELIM_NOTE && spec.key !== 'yoy' ? '' : 'none';
+      // свежие месяцы (и оценка по неделькам) — справа: таблица сразу прокручена к ним
+      if (PRELIM_NOTE) { const sc = wrap.querySelector('.table-wrap') || wrap; sc.scrollLeft = sc.scrollWidth; }
     }
 
     const ctl = document.getElementById('metricCtl');
@@ -1147,7 +1186,11 @@ fetch(INFLATION_DATA_URL, {headers: {'Accept': 'application/json'}})
         e => { window.showDataLoadError(0); throw e; })
   .then(d => {
     ({LATEST, TABLE1, CONTRIB_LATEST, CONTRIB_AVG3, CONTRIB_LATEST_LABEL, WATERFALL_LATEST, WATERFALL_AVG3, SAAR_HISTORY, CORE_SAAR_BAND, DEMAND_SUPPLY, DEMAND_SUPPLY_CBR, FX_SENSITIVITY, FX_SENSITIVITY_DDKP, ALL_SAAR, DIFFUSION} = d);
-    initInflationPage();
+    // оценка по неделькам — дополнение: не загрузилась — страница без неё
+    return fetch(INFLATION_PRELIM_URL, {headers: {'Accept': 'application/json'}})
+      .then(r => r.ok ? r.json() : null, () => null)
+      .then(p => { try { addPrelimColumns(p && p.MONTH_PRELIM); } catch (e) { console.error(e); } })
+      .then(() => initInflationPage());
   })
   .catch(e => console.error(e));
 </script>

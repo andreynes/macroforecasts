@@ -934,6 +934,25 @@ def api_inflation_weekly():
     except FileNotFoundError:
         return jsonify({"error": "Нет данных недельной инфляции: запустите update_site_weekly.sh"}), 404
 
+_PRELIM_CACHE = {}
+
+
+@app.route("/api/inflation/prelim")
+def api_inflation_prelim():
+    # 03.12.2026: предварительная оценка месяцев, которых ещё нет у ЦБ, по недельным данным (блок MONTH_PRELIM
+    # недельного JSON, считает build_dashboard.py) — для таблицы месячной страницы. Под входом. Нет блока — пусто.
+    try:
+        path = _data_file(INFLATION_WEEKLY_FILE)
+        key = (path, os.path.getmtime(path))
+        if _PRELIM_CACHE.get("key") != key:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            _PRELIM_CACHE.update(key=key, body={"MONTH_PRELIM": d.get("MONTH_PRELIM") or {"months": []},
+                                                "data_as_of": d.get("data_as_of")})
+        return jsonify(_PRELIM_CACHE["body"])
+    except FileNotFoundError:
+        return jsonify({"MONTH_PRELIM": {"months": []}}), 404
+
 @app.route("/api/inflation/commentary")
 def api_inflation_commentary():
     # Под входом (не в PUBLIC_PATHS). Файл пишет commentary.py в run_add_week.sh (COMMENTARY=1), публикуется
