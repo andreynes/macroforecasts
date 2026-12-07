@@ -19,6 +19,12 @@
   .bd-table .neg { color: #ff8a8a; }
   .bd-table .sub { display: block; font-size: .72rem; color: var(--text-80); font-weight: 400; }
   .bd-scroll { overflow-x: auto; }
+  .bd-tgl { all: unset; cursor: pointer; }
+  .bd-tgl span { color: #9be7ff; font-size: .95rem; }
+  .bd-tgl:hover { text-decoration: underline dotted; }
+  .bd-table tbody.bd-assum tr.r-head td { padding-top: 1rem; font-size: .76rem; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--text-80); font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.2); }
+  .bd-table tbody.bd-assum td { color: var(--text-80); }
   details.bd-more { margin-top: .4rem; }
   details.bd-more summary { cursor: pointer; color: #9be7ff; font-size: .8rem; list-style: none; display: inline-block; }
   details.bd-more summary::-webkit-details-marker { display: none; }
@@ -197,6 +203,12 @@
   const BUD = { federal: 'Федеральный', consolidated: 'Консолидированный' };
 
   // ---------- таблицы ----------
+  const detailOpen = { federal: false, consolidated: false };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.bd-tgl'); if (!b) return;
+    const sec = b.dataset.sec; detailOpen[sec] = !detailOpen[sec];
+    table(sec === 'federal' ? 'tblFed' : 'tblCon', sec);
+  });
   function table(el, sec) {
     const t = D[sec].table, cols = t.columns, pct = unit === 'pct';
     const firstPlan = cols.findIndex(c => c.kind === 'estimate' || c.kind === 'plan');
@@ -206,7 +218,12 @@
       if (c.kind === 'ytd') l = c.label.replace(' ', '<br>') + (c.prelim ? '*' : '') + '<span class="sub">г/г</span>';
       return `<th class="${cls(c, i)}">${l}</th>`;
     }).join('') + '</tr></thead>';
-    const body = t.rows.map(r => {
+    // строки разбивки без плана Минфина (у консолидированного — взносы, НДС, НДФЛ, прибыль) свёрнуты под родительской строкой
+    const noPlan = r => r.level === 2 && cols.every(c => (c.kind !== 'plan' && c.kind !== 'estimate') || r.values[c.key] == null);
+    const parentOf = {};
+    t.rows.forEach((r, i) => { if (noPlan(r)) { let j = i; while (j > 0 && t.rows[j].level === 2) j--; parentOf[i] = t.rows[j].key; } });
+    const hasKids = new Set(Object.values(parentOf)), open = detailOpen[sec];
+    const body = t.rows.map((r, ri) => {
       const tds = cols.map((c, i) => {
         if (c.kind === 'ytd') {
           if (pct) return `<td class="${cls(c, i)}">—</td>`;
@@ -220,9 +237,20 @@
         const v = pct ? r.pct_gdp[c.key] : T(r.values[c.key]);
         return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(v)}</td>`;
       }).join('');
-      return `<tr class="r-${r.key}"><td class="l${r.level}">${r.label}</td>${tds}</tr>`;
+      const kid = parentOf[ri] !== undefined;
+      const label = hasKids.has(r.key)
+        ? `<button type="button" class="bd-tgl" data-sec="${sec}" aria-expanded="${open}" title="Разбивка — только факт: плана Минфин не публикует">${r.label} <span>${open ? '▾' : '▸'}</span></button>`
+        : r.label;
+      return `<tr class="r-${r.key}${kid ? ' bd-detail' : ''}"${kid && !open ? ' hidden' : ''}><td class="l${r.level}">${label}</td>${tds}</tr>`;
     }).join('');
-    $(el).innerHTML = head + '<tbody>' + body + '</tbody>';
+    // предпосылки (только у ФБ): нефть, курс, рост ВВП, номинальный ВВП — в своих единицах, переключатель не действует
+    const A = t.assumptions || [];
+    const asum = !A.length ? '' : `<tbody class="bd-assum"><tr class="r-head"><td colspan="${cols.length + 1}">Предпосылки (факт; план — базовый прогноз Минфина)</td></tr>`
+      + A.map(r => '<tr><td class="l1">' + r.label + '</td>' + cols.map((c, i) => {
+          const v = r.values[c.key], note = r.notes && r.notes[c.key];
+          return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(v)}${note ? `<span class="sub">${note}</span>` : ''}</td>`;
+        }).join('') + '</tr>').join('') + '</tbody>';
+    $(el).innerHTML = head + '<tbody>' + body + '</tbody>' + asum;
   }
 
   // ---------- графики ----------
@@ -335,6 +363,8 @@
         'в плане — группировка Минфина без акциза на газ и налога на прибыль по СРП: разница 1–2% в оборотных и до 7% в налогах на доходы.',
       `% ВВП: факт — номинальный ВВП Росстата за год, план — базовый прогноз Минфина; за 12 месяцев — ВВП за 4 квартала (Росстат, по ${D.gdp_last_quarter.replace('-Q', ', ')} кв.; дальше — последняя сумма).`,
       'Расходы по разделам Минфин публикует только по 2021 г., поэтому в таблицах — общий итог.',
+      'Предпосылки: факт — Urals для налогообложения (Минэкономразвития; месяц без данных — среднее дневных цен), средний курс доллара Банка России, '
+        + 'рост ВВП — Росстат (ВВП в ценах 2021 г.); в текущем году — за известные месяцы/кварталы. План — базовый прогноз СЭР Минфина (ОНБНТП, табл. 2.2.1).',
       `НГД за месяцы, по которым ещё нет полного исполнения бюджета (сейчас — по ${mfull(F.og_last_month)}), — из <a href="${D.sources.ngd}" target="_blank" rel="noopener" class="text-light">сведений Минфина о нефтегазовых доходах</a> `
         + '(выходят в начале следующего месяца вместе с объявлением операций по бюджетному правилу): в таблице — строкой под НГД, на графиках НГД — дальше остальных рядов.',
     ].join('<br>');

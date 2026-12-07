@@ -30,6 +30,9 @@ BUDGET_DIR = os.environ.get("BUDGET_DIR") or (os.path.expanduser("~/budget") if 
 GDP_RAW = os.environ.get("GDP_RAW") or (os.path.expanduser("~/gdp/raw/rosstat_vvp_kvartal.xlsx") if ON_VM
                                         else "/Users/andrejkrylov/Desktop/Совкомбанк/ВВП/raw/rosstat_vvp_kvartal.xlsx")
 PLANS = os.path.join(HERE, "budget_plans.json")
+NGD_INPUTS = os.path.join(os.environ.get("NGD_DIR") or (os.path.expanduser("~/ngd") if ON_VM
+                                                       else "/Users/andrejkrylov/Desktop/Совкомбанк/НГД"),
+                          "НГД_входные_данные.xlsx")
 OUT = os.path.join(SITE, "data", "budget.json")
 
 MINFIN = "https://minfin.gov.ru"
@@ -158,6 +161,103 @@ def gdp_quarters():
         if y and qq and num(v) is not None:
             out.append((y, ["I", "II", "III", "IV"].index(str(qq).split()[0]) + 1, num(v)))
     return out
+
+
+# ---------------- предпосылки: нефть, курс, рост ВВП ----------------
+
+def urals_monthly():
+    """{'2026-10': $/барр.} — Urals для налогообложения: лист «Месячные» книги НГД, пусто — среднее листа «Нефть_дневная»
+    (как в ngd_model.py)."""
+    import openpyxl
+    from collections import defaultdict
+    wb = openpyxl.load_workbook(NGD_INPUTS, data_only=True, read_only=True)
+    out = {}
+    for r in list(wb["Месячные"].iter_rows(values_only=True))[1:]:
+        if isinstance(r[0], (dt.date, dt.datetime)) and num(r[1]) is not None:
+            out[f"{r[0].year}-{r[0].month:02d}"] = num(r[1])
+    daily = defaultdict(list)
+    for r in list(wb["Нефть_дневная"].iter_rows(values_only=True))[1:]:
+        if isinstance(r[0], (dt.date, dt.datetime)) and num(r[1]) is not None:
+            daily[f"{r[0].year}-{r[0].month:02d}"].append(num(r[1]))
+    for m, v in daily.items():
+        out.setdefault(m, sum(v) / len(v))
+    return out
+
+
+def usd_monthly():
+    """{'2026-11': руб.} — средний курс ЦБ за месяц, факт (data/ruble_fx.json, до last_fact)."""
+    d = json.load(open(os.path.join(SITE, "data", "ruble_fx.json"), encoding="utf-8"))
+    return {x[:7]: v for x, v in zip(d["dates"], d["usd"]) if x <= d["last_fact"] and v is not None}
+
+
+def gdp_real_quarters():
+    """[(год, квартал, млрд руб. в ценах 2021 г.)] — Росстат, лист «9»."""
+    import openpyxl
+    rows = [list(r) for r in openpyxl.load_workbook(GDP_RAW, data_only=True, read_only=True)["9"].iter_rows(values_only=True)]
+    yi = next(i for i, r in enumerate(rows) if any(isinstance(c, int) and 2000 < c < 2100 for c in r))
+    out, y = [], None
+    for yy, qq, v in zip(rows[yi], rows[yi + 1], rows[yi + 2]):
+        m = re.match(r"(\d{4})", str(yy)) if yy is not None else None
+        y = int(m.group(1)) if m else y
+        if y and qq and num(v) is not None:
+            out.append((y, ["I", "II", "III", "IV"].index(str(qq).split()[0]) + 1, num(v)))
+    return out
+
+
+def assumptions(cols, plans, gdp_year):
+    """Строки «Предпосылки» под таблицей ФБ: факт — среднее за год (текущий год — за известные месяцы/кварталы), план — ОНБНТП."""
+    pa = plans.get("assumptions", {})
+    rows = []
+
+    def avg_rows(key, label, monthly, src):
+        vals, notes = {}, {}
+        for c in cols:
+            y = c["key"] if c["kind"] != "ytd" else c["label"][:4]
+            if c["kind"] in ("fact", "ytd"):
+                ms = sorted(m for m in monthly if m[:4] == y)
+                full = len(ms) == 12
+                if c["kind"] == "fact" and not full:
+                    vals[c["key"]] = None
+                    continue
+                vals[c["key"]] = round(sum(monthly[m] for m in ms) / len(ms), 1) if ms else None
+                if c["kind"] == "ytd" and ms:
+                    notes[c["key"]] = ytd_label(ms[-1])
+            else:
+                vals[c["key"]] = pa.get(key, {}).get(c["key"])
+        rows.append({"key": key, "label": label, "values": vals, "notes": notes, "source": src})
+
+    try:
+        avg_rows("urals", "Цена нефти Urals, $/барр.", urals_monthly(), "Минэкономразвития (для налогообложения)")
+    except Exception as e:
+        log(f"⚠ Urals: {e}")
+    try:
+        avg_rows("usd", "Курс доллара, ₽ (среднее за год)", usd_monthly(), "Банк России")
+    except Exception as e:
+        log(f"⚠ курс: {e}")
+    try:
+        rq = gdp_real_quarters()
+        by = {}
+        for y, q, v in rq:
+            by.setdefault(y, {})[q] = v
+        vals, notes = {}, {}
+        for c in cols:
+            if c["kind"] in ("fact", "ytd"):
+                y = int(c["key"] if c["kind"] == "fact" else c["label"][:4])
+                cur, prev = by.get(y, {}), by.get(y - 1, {})
+                qs = sorted(cur) if c["kind"] == "ytd" else [1, 2, 3, 4]
+                ok = qs and all(q in cur and q in prev for q in qs)
+                vals[c["key"]] = round((sum(cur[q] for q in qs) / sum(prev[q] for q in qs) - 1) * 100, 1) if ok else None
+                if c["kind"] == "ytd" and ok:
+                    notes[c["key"]] = "I кв." if qs == [1] else f"I–{['I', 'II', 'III', 'IV'][qs[-1] - 1]} кв."
+            else:
+                vals[c["key"]] = pa.get("gdp_growth", {}).get(c["key"])
+        rows.append({"key": "gdp_growth", "label": "Рост ВВП, % г/г", "values": vals, "notes": notes, "source": "Росстат"})
+    except Exception as e:
+        log(f"⚠ рост ВВП: {e}")
+    rows.append({"key": "gdp_nom", "label": "Номинальный ВВП, трлн ₽",
+                 "values": {c["key"]: (round(gdp_year[c["key"]] / 1000, 1) if c["kind"] != "ytd" and gdp_year.get(c["key"]) else None)
+                            for c in cols}, "notes": {}, "source": "Росстат"})
+    return rows
 
 
 # ---------------- сборка ----------------
@@ -324,7 +424,8 @@ def build():
             "roll12": rolling12(ms, mon, gdp4m, ["rev", "og", "nog", "exp", "bal", "nog_bal", "vat", "vat_dom", "vat_imp",
                                                  "profit", "exc", "duties", "ins", "ndfl", "rest_nog"]),
             "annual": ann,
-            "table": {"columns": cols, "rows": rows},
+            "table": {"columns": cols, "rows": rows,
+                      "assumptions": assumptions(cols, plans, gdp_year) if kind == "fed" else []},
         }
 
     fed, con = section(fb, "fed"), section(kb, "con")
