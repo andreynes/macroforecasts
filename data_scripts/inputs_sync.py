@@ -51,6 +51,7 @@ INPUTS = [
     # «Бюджет» (07.12.2026): исполнение федерального и консолидированного бюджетов — budget.py fetch на Mac (машине Минфин 503)
     ("budget", BUDGET_DIR, "minfin_fb_month.xlsx", "mac"),
     ("budget", BUDGET_DIR, "minfin_kb_month.xlsx", "mac"),
+    ("budget", BUDGET_DIR, "minfin_ngd.xlsx", "mac"),
 ]
 # папки — одним архивом (1160 файлов облигаций по одному слались бы ~40 мин); архив побайтно стабилен: без времени и владельцев
 DIRS = [("ruble", RUB_DIR, "Модель экспортеров/raw/bonds", "vm"),

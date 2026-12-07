@@ -36,6 +36,9 @@ MINFIN = "https://minfin.gov.ru"
 FILES = {  # имя в BUDGET_DIR: (страница Минфина, регулярное выражение ссылки на файл)
     "minfin_fb_month.xlsx": ("/ru/statistics/fedbud/", r'href="(/common/upload/library/[^"]*Prilozhenie_3_dannye[^"]*_mes\.xlsx)"'),
     "minfin_kb_month.xlsx": ("/ru/statistics/conbud/", r'href="(/common/upload/library/[^"]*Prilozhenie_8_dannye[^"]*_mesyats\.xlsx)"'),
+    # «Сведения о формировании и использовании дополнительных НГД» — НГД месяца выходят в начале следующего месяца (вместе
+    # с объявлением операций по бюджетному правилу), раньше полного исполнения: ими продлевается ряд НГД
+    "minfin_ngd.xlsx": ("/ru/statistics/fedbud/oil/", r'href="(/common/upload/library/[^"]*Svedeniya_\d+\.xlsx)"'),
 }
 MON = {"янв": 1, "фев": 2, "мар": 3, "апр": 4, "май": 5, "мая": 5, "июн": 6, "июл": 7, "авг": 8, "сен": 9, "окт": 10,
        "ноя": 11, "дек": 12}
@@ -85,6 +88,39 @@ def read_month_book(path, codes):
     if miss:
         raise ValueError(f"{os.path.basename(path)}: нет строк {miss}")
     return {"months": months, "prelim": prelim, "cum": cum}
+
+
+def read_ngd_book(path):
+    """{'2026-11': 768.6, …} — «Нефтегазовые доходы, всего», млрд руб., по месяцу поступления (столбцы — даты)."""
+    import openpyxl
+    ws = openpyxl.load_workbook(path, data_only=True, read_only=True).worksheets[0]
+    rows = [list(r) for r in ws.iter_rows(values_only=True)]
+    hdr = next(r for r in rows[:15] if sum(isinstance(c, (dt.date, dt.datetime)) for c in r) > 12)
+    tot = next(r for r in rows if str(r[0] or "").strip().lower().startswith("нефтегазовые доходы, всего"))
+    out = {f"{h.year}-{h.month:02d}": num(tot[j]) for j, h in enumerate(hdr)
+           if isinstance(h, (dt.date, dt.datetime)) and j < len(tot) and num(tot[j]) is not None}
+    if len(out) < 24:
+        raise ValueError(f"{os.path.basename(path)}: мало месяцев НГД ({len(out)})")
+    return out
+
+
+def extend_og(book, ngd):
+    """Продлить НГД федерального бюджета месяцами, которых ещё нет в исполнении (накоплено с начала года = исполнение
+    за прошлый месяц + НГД месяца; январь — сам НГД). Остальные ряды в этих месяцах — None. Возвращает добавленные месяцы."""
+    ms, cum = book["months"], book["cum"]
+    added = []
+    m = shift(ms[-1], 1)
+    while m in ngd:
+        prev = None if m.endswith("-01") else cum["og"][-1]
+        if not m.endswith("-01") and prev is None:
+            break
+        ms.append(m)
+        for k in cum:
+            cum[k].append(None)
+        cum["og"][-1] = ngd[m] + (prev or 0.0)
+        added.append(m)
+        m = shift(m, 1)
+    return added
 
 
 def num(v):
@@ -195,6 +231,9 @@ def build():
     kb = read_month_book(os.path.join(BUDGET_DIR, "minfin_kb_month.xlsx"), KB_CODES)
     derive(fb, "fed")
     derive(kb, "con")
+    fb["last_full"], kb["last_full"] = fb["months"][-1], kb["months"][-1]
+    ngd_path = os.path.join(BUDGET_DIR, "minfin_ngd.xlsx")
+    og_added = extend_og(fb, read_ngd_book(ngd_path)) if os.path.exists(ngd_path) else []
 
     gq = gdp_quarters()
     gdp_year = {}
@@ -219,7 +258,8 @@ def build():
     def section(book, kind):
         ms, cum = book["months"], book["cum"]
         mon = monthly(book)
-        last = ms[-1]
+        last = book["last_full"]          # последний месяц полного исполнения (дальше — только НГД, см. extend_og)
+        li = ms.index(last)
         # годовой факт — декабрь каждого полного года
         years = sorted({m[:4] for m in ms if m.endswith("-12")})
         annual = {k: {y: r1(s[ms.index(f"{y}-12")]) for y in years} for k, s in cum.items()}
@@ -254,7 +294,7 @@ def build():
                 if c["kind"] == "fact":
                     v = annual.get(key, {}).get(c["key"])
                 elif c["kind"] == "ytd":
-                    v = r1(cum.get(key, [None] * len(ms))[-1])
+                    v = r1(cum.get(key, [None] * len(ms))[li])
                 else:
                     v = r1(pl.get(key, {}).get(c["key"]))
                 vals[c["key"]] = v
@@ -262,14 +302,23 @@ def build():
                 pct[c["key"]] = None if v is None or not g else round(v / g * 100, 2)
             yoy = prev = None  # к тому же периоду прошлого года: доходы/расходы — г/г, %; сальдо — прошлогоднее значение
             if prev_last in ms and not last.endswith("-12"):
-                a, b = cum.get(key, [None] * len(ms))[-1], cum.get(key, [None] * len(ms))[ms.index(prev_last)]
+                a, b = cum.get(key, [None] * len(ms))[li], cum.get(key, [None] * len(ms))[ms.index(prev_last)]
                 prev = r1(b)
                 if a is not None and b and key not in ("bal", "nog_bal"):
                     yoy = round((a / b - 1) * 100, 1)
-            rows.append({"key": key, "label": label, "level": level, "values": vals, "pct_gdp": pct,
-                         "ytd_yoy": yoy, "ytd_prev": prev})
+            row = {"key": key, "label": label, "level": level, "values": vals, "pct_gdp": pct,
+                   "ytd_yoy": yoy, "ytd_prev": prev}
+            # НГД уже известны за месяцы после полного исполнения — с начала года по последний из них
+            lo = max((i for i, m in enumerate(ms) if m[:4] == last[:4] and cum.get(key) and cum[key][i] is not None),
+                     default=li)
+            if key == "og" and lo > li:
+                b = cum["og"][ms.index(shift(ms[lo], -12))] if shift(ms[lo], -12) in ms else None
+                row["ytd_ext"] = {"label": ytd_label(ms[lo]), "month": ms[lo], "value": r1(cum["og"][lo]),
+                                  "yoy": round((cum["og"][lo] / b - 1) * 100, 1) if b else None}
+            rows.append(row)
         return {
             "months": ms, "last_month": last, "prelim_month": book["prelim"],
+            "og_last_month": max((m for m, v in zip(ms, cum["og"]) if v is not None), default=last),
             "cum": {k: [r1(x) for x in v] for k, v in cum.items()},
             "monthly": {k: [r1(x) for x in v] for k, v in mon.items()},
             "roll12": rolling12(ms, mon, gdp4m, ["rev", "og", "nog", "exp", "bal", "nog_bal", "vat", "vat_dom", "vat_imp",
@@ -290,6 +339,7 @@ def build():
         "sources": {
             "federal": MINFIN + FILES["minfin_fb_month.xlsx"][0],
             "consolidated": MINFIN + FILES["minfin_kb_month.xlsx"][0],
+            "ngd": MINFIN + FILES["minfin_ngd.xlsx"][0],
             "plans": plans["source"], "plans_url": plans.get("source_url"),
             "gdp": "Росстат, номинальный ВВП по кварталам; на плановые годы — базовый прогноз Минфина (ОНБНТП)",
         },
@@ -335,6 +385,10 @@ def curl(url, dest=None, timeout=120):
     return r.stdout
 
 
+def last_month(parsed):
+    return parsed["months"][-1] + (" (предв.)" if parsed.get("prelim") else "") if "months" in parsed else max(parsed)
+
+
 def fetch():
     os.makedirs(BUDGET_DIR, exist_ok=True)
     changed = 0
@@ -348,18 +402,22 @@ def fetch():
             fd, tmp = tempfile.mkstemp(suffix=".xlsx", dir=BUDGET_DIR)
             os.close(fd)
             curl(url, tmp)
-            codes = FB_CODES if name.startswith("minfin_fb") else KB_CODES
-            new = read_month_book(tmp, codes)          # не книга / другая шапка — исключение, прежний файл остаётся
+            if name == "minfin_ngd.xlsx":
+                reader = read_ngd_book
+            else:
+                codes = FB_CODES if name.startswith("minfin_fb") else KB_CODES
+                reader = lambda path, c=codes: read_month_book(path, c)
+            new = reader(tmp)                          # не книга / другая шапка — исключение, прежний файл остаётся
             dest = os.path.join(BUDGET_DIR, name)
-            old = read_month_book(dest, codes) if os.path.exists(dest) else None
+            old = reader(dest) if os.path.exists(dest) else None
             if old == new:
                 os.remove(tmp)
-                log(f"{name}: без изменений (по {new['months'][-1]})")
+                log(f"{name}: без изменений (по {last_month(new)})")
             else:
                 os.replace(tmp, dest)
                 os.chmod(dest, 0o644)
                 changed += 1
-                log(f"{name}: обновлён — по {new['months'][-1]}{' (предв.)' if new['prelim'] else ''} ← {url}")
+                log(f"{name}: обновлён — по {last_month(new)} ← {url}")
         except Exception as e:
             log(f"⛔ {name}: {e}")
             for f in os.listdir(BUDGET_DIR):

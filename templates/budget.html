@@ -212,7 +212,10 @@
           if (pct) return `<td class="${cls(c, i)}">—</td>`;
           const v = r.values.ytd;
           const sub = r.ytd_yoy != null ? sg(r.ytd_yoy) + '%' : (r.ytd_prev != null ? 'год назад ' + nf(T(r.ytd_prev)) : '');
-          return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(T(v))}<span class="sub">${sub}</span></td>`;
+          // НГД уже известны дальше (Минфин публикует их раньше полного исполнения) — с начала года по последний месяц
+          const ext = r.ytd_ext ? `<span class="sub" title="НГД из сведений Минфина о нефтегазовых доходах">${r.ytd_ext.label}: ${nf(T(r.ytd_ext.value))}`
+            + (r.ytd_ext.yoy != null ? ` (${sg(r.ytd_ext.yoy)}%)` : '') + '</span>' : '';
+          return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(T(v))}<span class="sub">${sub}</span>${ext}</td>`;
         }
         const v = pct ? r.pct_gdp[c.key] : T(r.values[c.key]);
         return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(v)}</td>`;
@@ -318,7 +321,8 @@
   function init(data) {
     D = data;
     const F = D.federal, C = D.consolidated;
-    $('bdAsOf').textContent = `Федеральный бюджет — по ${mfull(F.last_month)}${F.prelim_month === F.last_month ? ' (предварительно)' : ''}, консолидированный — по ${mfull(C.last_month)}`;
+    $('bdAsOf').textContent = `Федеральный бюджет — по ${mfull(F.last_month)}${F.prelim_month === F.last_month ? ' (предварительно)' : ''}`
+      + (F.og_last_month > F.last_month ? `, НГД — по ${mfull(F.og_last_month)}` : '') + `, консолидированный — по ${mfull(C.last_month)}`;
     $('fedSub').textContent = 'Минфин: 2019–2025 — исполнение, текущий год — с начала года (г/г — к тому же периоду) и оценка, дальше — план (ОНБНТП).';
     $('conSub').textContent = 'Минфин: консолидированный бюджет РФ и государственных внебюджетных фондов; в плане — только итоги, НГД — как в федеральном.';
     $('tblNotes').innerHTML = [
@@ -331,6 +335,8 @@
         'в плане — группировка Минфина без акциза на газ и налога на прибыль по СРП: разница 1–2% в оборотных и до 7% в налогах на доходы.',
       `% ВВП: факт — номинальный ВВП Росстата за год, план — базовый прогноз Минфина; за 12 месяцев — ВВП за 4 квартала (Росстат, по ${D.gdp_last_quarter.replace('-Q', ', ')} кв.; дальше — последняя сумма).`,
       'Расходы по разделам Минфин публикует только по 2021 г., поэтому в таблицах — общий итог.',
+      `НГД за месяцы, по которым ещё нет полного исполнения бюджета (сейчас — по ${mfull(F.og_last_month)}), — из <a href="${D.sources.ngd}" target="_blank" rel="noopener" class="text-light">сведений Минфина о нефтегазовых доходах</a> `
+        + '(выходят в начале следующего месяца вместе с объявлением операций по бюджетному правилу): в таблице — строкой под НГД, на графиках НГД — дальше остальных рядов.',
     ].join('<br>');
     $('bdFoot').innerHTML = `Источники: <a href="${D.sources.federal}" target="_blank" rel="noopener" class="text-light">Минфин, исполнение федерального бюджета</a>; ` +
       `<a href="${D.sources.consolidated}" target="_blank" rel="noopener" class="text-light">консолидированного бюджета</a>; ${D.sources.plans}; ${D.sources.gdp}.`;
