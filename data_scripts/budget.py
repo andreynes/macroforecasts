@@ -232,7 +232,7 @@ def build():
         ann_years = years + [y for y in plan_years if y not in years]
         kinds = ["fact" if y in years else ("estimate" if y in est_years else "plan") for y in ann_years]
         ann = {"years": ann_years, "kind": kinds, "gdp": [r1(gdp_year.get(y)) for y in ann_years], "series": {}}
-        for k in set(annual) | set(pl):
+        for k in sorted(set(annual) | set(pl)):
             vals = [annual.get(k, {}).get(y) if y in years else r1(pl.get(k, {}).get(y)) for y in ann_years]
             ann["series"][k] = {"value": vals,
                                 "pct_gdp": [None if v is None or not gdp_year.get(y) else round(v / gdp_year[y] * 100, 2)
