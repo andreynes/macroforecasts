@@ -13,14 +13,14 @@
   .bd-table td.l1 { padding-left: 1.3rem; }
   .bd-table td.l2 { padding-left: 2.4rem; color: var(--text-80); }
   .bd-table tr.r-bal td { font-weight: 700; border-top: 1px solid rgba(255,255,255,.2); }
-  .bd-table .c-ytd { background: rgba(155,231,255,.06); }
+  .bd-table .c-ltm { background: rgba(155,231,255,.06); }
   .bd-table .c-plan, .bd-table .c-estimate { color: #c9d4ff; }
   .bd-table .c-first-plan { border-left: 1px solid rgba(255,255,255,.25); }
   .bd-table .neg { color: #ff8a8a; }
   .bd-table .sub { display: block; font-size: .72rem; color: var(--text-80); font-weight: 400; }
   .bd-scroll { overflow-x: auto; }
   .bd-tgl { all: unset; cursor: pointer; }
-  .bd-tgl span { color: #9be7ff; font-size: .95rem; }
+  .bd-tgl .bd-pill { color: #9be7ff; font-size: .7rem; border: 1px solid rgba(155,231,255,.4); border-radius: 999px; padding: 0 .45rem; margin-left: .3rem; white-space: nowrap; }
   .bd-tgl:hover { text-decoration: underline dotted; }
   .bd-table tbody.bd-assum tr.r-head td { padding-top: 1rem; font-size: .76rem; letter-spacing: .06em; text-transform: uppercase;
     color: var(--text-80); font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.2); }
@@ -128,6 +128,27 @@
   </div></div></div>
 </div>
 
+<div class="bd-section">ЧТОГУ — чистые требования банковской системы к органам госуправления</div>
+<div class="row g-4">
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="ЧТОГУ за 12 месяцев и дефицит федерального бюджета">ЧТОГУ за 12 месяцев и дефицит федерального бюджета</h5>
+    <div class="small text-muted mb-2">Столбцы — прирост ЧТОГУ за 12 месяцев (операции ЦБ, без переоценки): плюс — бюджет тратит свои депозиты
+      в ЦБ и банках или занимает у банков, то есть добавляет рубли в экономику. Линия — дефицит ФБ за 12 месяцев (со знаком плюс).</div>
+    <div id="chCg12" class="chart"></div>
+  </div></div></div>
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="ЧТОГУ: остаток на конец месяца">ЧТОГУ: остаток на конец месяца</h5>
+    <div class="small text-muted mb-2">Требования ЦБ и банков к госуправлению (ОФЗ у банков, кредиты) минус депозиты госуправления, включая ФНБ.
+      Ниже нуля — у государства в банковской системе денег больше, чем его долг перед ней. % ВВП — к ВВП за 4 квартала.</div>
+    <div id="chCgStock" class="chart"></div>
+  </div></div></div>
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1">ЧТОГУ и дефицит федерального бюджета по месяцам, трлн ₽</h5>
+    <div class="small text-muted mb-2">Столбцы — операции с ЧТОГУ за месяц; линия — дефицит ФБ за месяц (со знаком плюс). Декабрь — пик расходов бюджета.</div>
+    <div id="chCgMonth" class="chart"></div>
+  </div></div></div>
+</div>
+
 <div class="bd-note mt-4" id="bdFoot"></div>
 
 <script>
@@ -215,7 +236,7 @@
     const cls = (c, i) => `c-${c.kind}${i === firstPlan ? ' c-first-plan' : ''}`;
     const head = '<thead><tr><th>' + (pct ? '% ВВП' : 'трлн ₽') + '</th>' + cols.map((c, i) => {
       let l = c.label.replace(' ', '<br>');
-      if (c.kind === 'ytd') l = c.label.replace(' ', '<br>') + (c.prelim ? '*' : '') + '<span class="sub">г/г</span>';
+      if (c.kind === 'ltm') l = c.label.replace(' ', '<br>') + (c.prelim ? '*' : '') + '<span class="sub">г/г</span>';
       return `<th class="${cls(c, i)}">${l}</th>`;
     }).join('') + '</tr></thead>';
     // строки разбивки без плана Минфина (у консолидированного — взносы, НДС, НДФЛ, прибыль) свёрнуты под родительской строкой
@@ -225,21 +246,21 @@
     const hasKids = new Set(Object.values(parentOf)), open = detailOpen[sec];
     const body = t.rows.map((r, ri) => {
       const tds = cols.map((c, i) => {
-        if (c.kind === 'ytd') {
-          if (pct) return `<td class="${cls(c, i)}">—</td>`;
-          const v = r.values.ytd;
-          const sub = r.ytd_yoy != null ? sg(r.ytd_yoy) + '%' : (r.ytd_prev != null ? 'год назад ' + nf(T(r.ytd_prev)) : '');
-          // НГД уже известны дальше (Минфин публикует их раньше полного исполнения) — с начала года по последний месяц
-          const ext = r.ytd_ext ? `<span class="sub" title="НГД из сведений Минфина о нефтегазовых доходах">${r.ytd_ext.label}: ${nf(T(r.ytd_ext.value))}`
-            + (r.ytd_ext.yoy != null ? ` (${sg(r.ytd_ext.yoy)}%)` : '') + '</span>' : '';
-          return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(T(v))}<span class="sub">${sub}</span>${ext}</td>`;
+        if (c.kind === 'ltm') {
+          // сумма за 12 месяцев; % ВВП — к ВВП за 4 квартала; г/г — к тем же 12 месяцам год назад (сальдо — значение год назад)
+          const v = pct ? r.pct_gdp.ltm : T(r.values.ltm);
+          const sub = r.ltm_yoy != null ? sg(r.ltm_yoy) + '%' : (r.ltm_prev != null && !pct ? 'год назад ' + nf(T(r.ltm_prev)) : '');
+          // НГД уже известны дальше (Минфин публикует их раньше полного исполнения) — LTM по последний месяц
+          const ext = r.ltm_ext && !pct ? `<span class="sub" title="НГД из сведений Минфина о нефтегазовых доходах">${r.ltm_ext.label}: ${nf(T(r.ltm_ext.value))}`
+            + (r.ltm_ext.yoy != null ? ` (${sg(r.ltm_ext.yoy)}%)` : '') + '</span>' : '';
+          return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(v)}<span class="sub">${sub}</span>${ext}</td>`;
         }
         const v = pct ? r.pct_gdp[c.key] : T(r.values[c.key]);
         return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(v)}</td>`;
       }).join('');
       const kid = parentOf[ri] !== undefined;
       const label = hasKids.has(r.key)
-        ? `<button type="button" class="bd-tgl" data-sec="${sec}" aria-expanded="${open}" title="Разбивка — только факт: плана Минфин не публикует">${r.label} <span>${open ? '▾' : '▸'}</span></button>`
+        ? `<button type="button" class="bd-tgl" data-sec="${sec}" aria-expanded="${open}" title="Разбивка — только факт: плана Минфин не публикует">${r.label} <span class="bd-pill">${open ? 'скрыть разбивку ▾' : 'разбивка ▸'}</span></button>`
         : r.label;
       return `<tr class="r-${r.key}${kid ? ' bd-detail' : ''}"${kid && !open ? ' hidden' : ''}><td class="l${r.level}">${label}</td>${tds}</tr>`;
     }).join('');
@@ -336,12 +357,36 @@
     drawRevYear();
   }
 
+  function drawChtogu() {
+    const G = D.chtogu, F = D.federal;
+    if (!G) return;
+    const fi = m => F.months.indexOf(m);
+    const pct = unit === 'pct';
+    const i0 = from(G.months, '2016-12'), ms = G.months.slice(i0), x = ms.map(mlab);
+    const def12 = ms.map(m => { const s = F.roll12.bal, i = fi(m); if (i < 0) return null;
+      const v = pct ? s.pct_gdp[i] : T(s.sum[i]); return v == null ? null : -v; });
+    plot('chCg12', [
+      bar('ЧТОГУ: прирост за 12 мес.', x, (pct ? G.ops12_pct_gdp : G.ops12.map(T)).slice(i0), 0),
+      line('Дефицит ФБ за 12 мес.', x, def12, 1, { line: { color: '#fff', width: 2.2 } }),
+    ], Object.assign({ shapes: [zero], bargap: 0.1 }, ylab(U())));
+    const j0 = from(G.months, '2011-01');
+    plot('chCgStock', [line('ЧТОГУ, остаток', G.months.slice(j0).map(mlab), (pct ? G.stock_pct_gdp : G.stock.map(T)).slice(j0), 5,
+      { line: { color: PAL[5], width: 2.2 } })], Object.assign({ shapes: [zero] }, ylab(U())));
+    const cur = G.last_ops.slice(0, 4), k0 = from(G.months, `${+cur - 3}-01`), mm = G.months.slice(k0), xm = mm.map(mlab);
+    plot('chCgMonth', [
+      bar('ЧТОГУ: операции за месяц', xm, G.ops.slice(k0).map(T), 0),
+      line('Дефицит ФБ за месяц', xm, mm.map(m => { const i = fi(m); const v = i < 0 ? null : F.monthly.bal[i]; return v == null ? null : -T(v); }),
+        1, { line: { color: '#fff', width: 2 }, mode: 'lines+markers', marker: { size: 4 } }),
+    ], Object.assign({ shapes: [zero] }, ylab('трлн ₽')));
+  }
+
   function render() {
     setTitles();
     table('tblFed', 'federal');
     table('tblCon', 'consolidated');
     drawAnnual();
     drawMonthly();
+    drawChtogu();
     buttons('unitBtns', [['trln', 'трлн ₽'], ['pct', '% ВВП']], unit, k => { unit = k; render(); });
     buttons('budBtns', [['federal', 'Федеральный бюджет'], ['consolidated', 'Консолидированный']], bud, k => { bud = k; render(); });
   }
@@ -351,7 +396,7 @@
     const F = D.federal, C = D.consolidated;
     $('bdAsOf').textContent = `Федеральный бюджет — по ${mfull(F.last_month)}${F.prelim_month === F.last_month ? ' (предварительно)' : ''}`
       + (F.og_last_month > F.last_month ? `, НГД — по ${mfull(F.og_last_month)}` : '') + `, консолидированный — по ${mfull(C.last_month)}`;
-    $('fedSub').textContent = 'Минфин: 2019–2025 — исполнение, текущий год — с начала года (г/г — к тому же периоду) и оценка, дальше — план (ОНБНТП).';
+    $('fedSub').textContent = 'Минфин: 2019–2025 — исполнение, LTM — сумма за последние 12 месяцев (г/г — к тем же месяцам год назад), затем оценка и план (ОНБНТП).';
     $('conSub').textContent = 'Минфин: консолидированный бюджет РФ и государственных внебюджетных фондов; в плане — только итоги, НГД — как в федеральном.';
     $('tblNotes').innerHTML = [
       'Факт — накопленный итог за декабрь из «Краткой ежемесячной информации об исполнении» бюджетов (Минфин). ' +
@@ -364,12 +409,15 @@
       `% ВВП: факт — номинальный ВВП Росстата за год, план — базовый прогноз Минфина; за 12 месяцев — ВВП за 4 квартала (Росстат, по ${D.gdp_last_quarter.replace('-Q', ', ')} кв.; дальше — последняя сумма).`,
       'Расходы по разделам Минфин публикует только по 2021 г., поэтому в таблицах — общий итог.',
       'Предпосылки: факт — Urals для налогообложения (Минэкономразвития; месяц без данных — среднее дневных цен), средний курс доллара Банка России, '
-        + 'рост ВВП — Росстат (ВВП в ценах 2021 г.); в текущем году — за известные месяцы/кварталы. План — базовый прогноз СЭР Минфина (ОНБНТП, табл. 2.2.1).',
+        + 'рост ВВП — Росстат (ВВП в ценах 2021 г.); в столбце LTM — среднее за те же 12 месяцев, ВВП — за последние 4 квартала Росстата. План — базовый прогноз СЭР Минфина (ОНБНТП, табл. 2.2.1).',
+      'LTM (last twelve months) — сумма за 12 месяцев по последний месяц исполнения; в % ВВП — к номинальному ВВП за 4 квартала (после последнего квартала Росстата — последняя сумма). '
+        + 'Строки разбивки, по которым у Минфина нет плана, свёрнуты — «разбивка ▸».',
       `НГД за месяцы, по которым ещё нет полного исполнения бюджета (сейчас — по ${mfull(F.og_last_month)}), — из <a href="${D.sources.ngd}" target="_blank" rel="noopener" class="text-light">сведений Минфина о нефтегазовых доходах</a> `
-        + '(выходят в начале следующего месяца вместе с объявлением операций по бюджетному правилу): в таблице — строкой под НГД, на графиках НГД — дальше остальных рядов.',
+        + '(выходят в начале следующего месяца вместе с объявлением операций по бюджетному правилу): в таблице — LTM по этот месяц строкой под НГД, на графиках НГД — дальше остальных рядов.',
     ].join('<br>');
     $('bdFoot').innerHTML = `Источники: <a href="${D.sources.federal}" target="_blank" rel="noopener" class="text-light">Минфин, исполнение федерального бюджета</a>; ` +
-      `<a href="${D.sources.consolidated}" target="_blank" rel="noopener" class="text-light">консолидированного бюджета</a>; ${D.sources.plans}; ${D.sources.gdp}.`;
+      `<a href="${D.sources.consolidated}" target="_blank" rel="noopener" class="text-light">консолидированного бюджета</a>; ${D.sources.plans}; ${D.sources.gdp}`
+      + (D.chtogu ? `; ЧТОГУ — <a href="${D.sources.chtogu}" target="_blank" rel="noopener" class="text-light">Банк России, «Обзор банковской системы»</a> (остаток по ${mfull(D.chtogu.last_stock)}, операции по ${mfull(D.chtogu.last_ops)})` : '') + '.';
     render();
     addPngButtons();
   }

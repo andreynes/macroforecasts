@@ -33,6 +33,8 @@ PLANS = os.path.join(HERE, "budget_plans.json")
 NGD_INPUTS = os.path.join(os.environ.get("NGD_DIR") or (os.path.expanduser("~/ngd") if ON_VM
                                                        else "/Users/andrejkrylov/Desktop/Совкомбанк/НГД"),
                           "НГД_входные_данные.xlsx")
+CREDIT_RAW = os.environ.get("CREDIT_RAW") or (os.path.expanduser("~/credit/raw") if ON_VM
+                                               else os.path.expanduser("~/Desktop/Совкомбанк/Кредит/raw"))
 OUT = os.path.join(SITE, "data", "budget.json")
 
 MINFIN = "https://minfin.gov.ru"
@@ -204,24 +206,24 @@ def gdp_real_quarters():
     return out
 
 
-def assumptions(cols, plans, gdp_year):
-    """Строки «Предпосылки» под таблицей ФБ: факт — среднее за год (текущий год — за известные месяцы/кварталы), план — ОНБНТП."""
+def assumptions(cols, plans, gdp_year, gdp_ltm):
+    """Строки «Предпосылки» под таблицей ФБ: факт — среднее за год, столбец LTM — за те же 12 месяцев, что и бюджет
+    (рост ВВП и номинальный ВВП — последние 4 квартала Росстата), план — ОНБНТП. gdp_ltm — (млрд руб., подпись) или None."""
     pa = plans.get("assumptions", {})
     rows = []
 
     def avg_rows(key, label, monthly, src):
         vals, notes = {}, {}
         for c in cols:
-            y = c["key"] if c["kind"] != "ytd" else c["label"][:4]
-            if c["kind"] in ("fact", "ytd"):
-                ms = sorted(m for m in monthly if m[:4] == y)
-                full = len(ms) == 12
-                if c["kind"] == "fact" and not full:
-                    vals[c["key"]] = None
-                    continue
-                vals[c["key"]] = round(sum(monthly[m] for m in ms) / len(ms), 1) if ms else None
-                if c["kind"] == "ytd" and ms:
-                    notes[c["key"]] = ytd_label(ms[-1])
+            if c["kind"] == "fact":
+                ms = [m for m in monthly if m[:4] == c["key"]]
+                vals[c["key"]] = round(sum(monthly[m] for m in ms) / 12, 1) if len(ms) == 12 else None
+            elif c["kind"] == "ltm":
+                ms = [shift(c["month"], -k) for k in range(11, -1, -1)]
+                ok = all(m in monthly for m in ms)
+                vals[c["key"]] = round(sum(monthly[m] for m in ms) / 12, 1) if ok else None
+                if ok:
+                    notes[c["key"]] = ltm_label(c["month"])
             else:
                 vals[c["key"]] = pa.get(key, {}).get(c["key"])
         rows.append({"key": key, "label": label, "values": vals, "notes": notes, "source": src})
@@ -241,23 +243,83 @@ def assumptions(cols, plans, gdp_year):
             by.setdefault(y, {})[q] = v
         vals, notes = {}, {}
         for c in cols:
-            if c["kind"] in ("fact", "ytd"):
-                y = int(c["key"] if c["kind"] == "fact" else c["label"][:4])
+            if c["kind"] == "fact":
+                y = int(c["key"])
                 cur, prev = by.get(y, {}), by.get(y - 1, {})
-                qs = sorted(cur) if c["kind"] == "ytd" else [1, 2, 3, 4]
-                ok = qs and all(q in cur and q in prev for q in qs)
-                vals[c["key"]] = round((sum(cur[q] for q in qs) / sum(prev[q] for q in qs) - 1) * 100, 1) if ok else None
-                if c["kind"] == "ytd" and ok:
-                    notes[c["key"]] = "I кв." if qs == [1] else f"I–{['I', 'II', 'III', 'IV'][qs[-1] - 1]} кв."
+                ok = all(q in cur and q in prev for q in (1, 2, 3, 4))
+                vals[c["key"]] = round((sum(cur.values()) / sum(prev.values()) - 1) * 100, 1) if ok else None
+            elif c["kind"] == "ltm":
+                last4, prev4 = rq[-4:], rq[-8:-4]
+                ok = len(prev4) == 4 and all((a[0] - 1, a[1]) == b[:2] for a, b in zip(last4, prev4))
+                vals[c["key"]] = round((sum(x[2] for x in last4) / sum(x[2] for x in prev4) - 1) * 100, 1) if ok else None
+                if ok:
+                    notes[c["key"]] = q_window(last4[0], last4[-1])
             else:
                 vals[c["key"]] = pa.get("gdp_growth", {}).get(c["key"])
         rows.append({"key": "gdp_growth", "label": "Рост ВВП, % г/г", "values": vals, "notes": notes, "source": "Росстат"})
     except Exception as e:
         log(f"⚠ рост ВВП: {e}")
-    rows.append({"key": "gdp_nom", "label": "Номинальный ВВП, трлн ₽",
-                 "values": {c["key"]: (round(gdp_year[c["key"]] / 1000, 1) if c["kind"] != "ytd" and gdp_year.get(c["key"]) else None)
-                            for c in cols}, "notes": {}, "source": "Росстат"})
+    nom, nom_notes = {}, {}
+    for c in cols:
+        if c["kind"] == "ltm":
+            nom[c["key"]] = round(gdp_ltm[0] / 1000, 1) if gdp_ltm else None
+            if gdp_ltm:
+                nom_notes[c["key"]] = gdp_ltm[1]
+        else:
+            nom[c["key"]] = round(gdp_year[c["key"]] / 1000, 1) if gdp_year.get(c["key"]) else None
+    rows.append({"key": "gdp_nom", "label": "Номинальный ВВП, трлн ₽", "values": nom, "notes": nom_notes, "source": "Росстат"})
     return rows
+
+
+def q_window(a, b):
+    """(год, кв.) — (год, кв.) → «III кв.25–II кв.26»."""
+    r = ["I", "II", "III", "IV"]
+    return f"{r[a[1] - 1]} кв.{str(a[0])[2:]}–{r[b[1] - 1]} кв.{str(b[0])[2:]}"
+
+
+# ---------------- ЧТОГУ: «Обзор банковской системы» ЦБ (файл проекта «Кредит») ----------------
+
+CHTOGU_ROW = "Чистые требования к органам государственного управления"
+
+
+def chtogu(gdp4m):
+    """ЧТОГУ банковской системы: остаток на конец месяца и операции за месяц (без переоценки), млрд руб.
+    В survey.xlsx остаток — на 1-е число (→ конец прошлого месяца), операции — за месяц заголовка."""
+    import openpyxl
+    path = os.path.join(CREDIT_RAW, "survey.xlsx")
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+
+    def row(sheet, stock):
+        rows = list(wb[sheet].iter_rows(values_only=True))
+        hdr = rows[0]
+        r = next(x for x in rows if str(x[0] or "").strip() == CHTOGU_ROW)
+        out = {}
+        for h, v in zip(hdr[1:], r[1:]):
+            if isinstance(h, (dt.date, dt.datetime)):
+                m = f"{h.year}-{h.month:02d}"
+            else:
+                mm = re.match(r"([а-я]{3})\.?(\d{2})", str(h or "").strip().lower())
+                if not mm or mm.group(1) not in MON:
+                    continue
+                m = f"20{mm.group(2)}-{MON[mm.group(1)]:02d}"
+            if num(v) is not None:
+                out[shift(m, -1) if stock else m] = num(v) / 1000
+        return out
+
+    st, ops = row("Агрегированная форма обзора", True), row("Операции", False)
+    months = sorted(m for m in set(st) | set(ops) if m >= "2011-01")
+    o = [ops.get(m) for m in months]
+    o12, o12p = [], []
+    for i, m in enumerate(months):
+        win = o[i - 11:i + 1] if i >= 11 else []
+        v = sum(win) if len(win) == 12 and all(x is not None for x in win) and months[i - 11] == shift(m, -11) else None
+        g = gdp4m(m)
+        o12.append(r1(v))
+        o12p.append(None if v is None or not g else round(v / g * 100, 2))
+    return {"months": months, "stock": [r1(st.get(m)) for m in months], "ops": [r1(x) for x in o],
+            "ops12": o12, "ops12_pct_gdp": o12p,
+            "stock_pct_gdp": [None if st.get(m) is None or not gdp4m(m) else round(st[m] / gdp4m(m) * 100, 2) for m in months],
+            "last_stock": max(st), "last_ops": max(ops)}
 
 
 # ---------------- сборка ----------------
@@ -347,6 +409,7 @@ def build():
     for i in range(3, len(gq)):
         s4[(gq[i][0], gq[i][1])] = sum(x[2] for x in gq[i - 3:i + 1])
     last_q = (gq[-1][0], gq[-1][1])
+    gdp_ltm = (sum(x[2] for x in gq[-4:]), q_window(gq[-4], gq[-1])) if len(gq) >= 4 else None
 
     def gdp4m(m):
         y, q = int(m[:4]), (int(m[5:]) - 1) // 3 + 1
@@ -377,15 +440,20 @@ def build():
             ann["series"][k] = {"value": vals,
                                 "pct_gdp": [None if v is None or not gdp_year.get(y) else round(v / gdp_year[y] * 100, 2)
                                             for v, y in zip(vals, ann_years)]}
-        # таблица: 2019…последний полный год — факт; текущий год: с начала года (факт) и оценка; дальше — план
-        cur_y = last[:4]
+        # таблица: 2019…последний полный год — факт; затем LTM (12 месяцев по последний месяц исполнения), оценка, план
         cols = [{"key": y, "label": y, "kind": "fact"} for y in years if y >= "2019"]
         if not last.endswith("-12"):
-            cols.append({"key": "ytd", "label": f"{cur_y} {ytd_label(last)}", "kind": "ytd",
+            cols.append({"key": "ltm", "label": f"LTM {ltm_label(last)}", "kind": "ltm", "month": last,
                          "prelim": book["prelim"] == last})
         cols += [{"key": y, "label": f"{y} {'оценка' if y in est_years else 'план'}",
                   "kind": "estimate" if y in est_years else "plan"} for y in plan_years if y not in years]
-        prev_last = shift(last, -12)
+        def ltm_at(key, i):
+            s = mon.get(key)
+            if not s or i < 11 or ms[i - 11] != shift(ms[i], -11) or any(x is None for x in s[i - 11:i + 1]):
+                return None
+            return sum(s[i - 11:i + 1])
+
+        prev_i = ms.index(shift(last, -12)) if shift(last, -12) in ms else None
         rows_def = TABLE_ROWS[kind]
         rows = []
         for key, label, level in rows_def:
@@ -393,28 +461,28 @@ def build():
             for c in cols:
                 if c["kind"] == "fact":
                     v = annual.get(key, {}).get(c["key"])
-                elif c["kind"] == "ytd":
-                    v = r1(cum.get(key, [None] * len(ms))[li])
+                elif c["kind"] == "ltm":
+                    v = r1(ltm_at(key, li))
                 else:
                     v = r1(pl.get(key, {}).get(c["key"]))
                 vals[c["key"]] = v
-                g = gdp_year.get(c["key"]) if c["kind"] != "ytd" else None
+                g = gdp4m(last) if c["kind"] == "ltm" else gdp_year.get(c["key"])
                 pct[c["key"]] = None if v is None or not g else round(v / g * 100, 2)
-            yoy = prev = None  # к тому же периоду прошлого года: доходы/расходы — г/г, %; сальдо — прошлогоднее значение
-            if prev_last in ms and not last.endswith("-12"):
-                a, b = cum.get(key, [None] * len(ms))[li], cum.get(key, [None] * len(ms))[ms.index(prev_last)]
+            yoy = prev = None  # к тем же 12 месяцам год назад: доходы/расходы — г/г, %; сальдо — прошлогоднее значение
+            if prev_i is not None and not last.endswith("-12"):
+                a, b = ltm_at(key, li), ltm_at(key, prev_i)
                 prev = r1(b)
                 if a is not None and b and key not in ("bal", "nog_bal"):
                     yoy = round((a / b - 1) * 100, 1)
             row = {"key": key, "label": label, "level": level, "values": vals, "pct_gdp": pct,
-                   "ytd_yoy": yoy, "ytd_prev": prev}
-            # НГД уже известны за месяцы после полного исполнения — с начала года по последний из них
-            lo = max((i for i, m in enumerate(ms) if m[:4] == last[:4] and cum.get(key) and cum[key][i] is not None),
-                     default=li)
-            if key == "og" and lo > li:
-                b = cum["og"][ms.index(shift(ms[lo], -12))] if shift(ms[lo], -12) in ms else None
-                row["ytd_ext"] = {"label": ytd_label(ms[lo]), "month": ms[lo], "value": r1(cum["og"][lo]),
-                                  "yoy": round((cum["og"][lo] / b - 1) * 100, 1) if b else None}
+                   "ltm_yoy": yoy, "ltm_prev": prev}
+            # НГД уже известны за месяцы после полного исполнения — LTM по последний из них
+            lo = max((i for i, m in enumerate(ms) if cum.get(key) and cum[key][i] is not None), default=li)
+            if key == "og" and lo > li and ltm_at("og", lo) is not None:
+                j = ms.index(shift(ms[lo], -12)) if shift(ms[lo], -12) in ms else None
+                a, b = ltm_at("og", lo), (ltm_at("og", j) if j is not None else None)
+                row["ltm_ext"] = {"label": f"LTM {ltm_label(ms[lo])}", "month": ms[lo], "value": r1(a),
+                                  "yoy": round((a / b - 1) * 100, 1) if b else None}
             rows.append(row)
         return {
             "months": ms, "last_month": last, "prelim_month": book["prelim"],
@@ -425,10 +493,15 @@ def build():
                                                  "profit", "exc", "duties", "ins", "ndfl", "rest_nog"]),
             "annual": ann,
             "table": {"columns": cols, "rows": rows,
-                      "assumptions": assumptions(cols, plans, gdp_year) if kind == "fed" else []},
+                      "assumptions": assumptions(cols, plans, gdp_year, gdp_ltm) if kind == "fed" else []},
         }
 
     fed, con = section(fb, "fed"), section(kb, "con")
+    try:
+        cg = chtogu(gdp4m)
+    except Exception as e:
+        log(f"⚠ ЧТОГУ: {e}")
+        cg = None
     last = max(fed["last_month"], con["last_month"])
     y, m = int(last[:4]), int(last[5:])
     as_of = (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)).isoformat()
@@ -436,12 +509,14 @@ def build():
         "data_as_of": as_of,
         "federal": fed,
         "consolidated": con,
+        "chtogu": cg,
         "gdp_last_quarter": f"{last_q[0]}-Q{last_q[1]}",
         "sources": {
             "federal": MINFIN + FILES["minfin_fb_month.xlsx"][0],
             "consolidated": MINFIN + FILES["minfin_kb_month.xlsx"][0],
             "ngd": MINFIN + FILES["minfin_ngd.xlsx"][0],
             "plans": plans["source"], "plans_url": plans.get("source_url"),
+            "chtogu": "https://www.cbr.ru/statistics/macro_itm/svs/",
             "gdp": "Росстат, номинальный ВВП по кварталам; на плановые годы — базовый прогноз Минфина (ОНБНТП)",
         },
     }
@@ -457,6 +532,13 @@ def build():
     os.replace(tmp, OUT)
     log(f"Обновлено: {OUT} — федеральный по {fed['last_month']}"
         f"{' (предв.)' if fed['prelim_month'] == fed['last_month'] else ''}, консолидированный по {con['last_month']}")
+
+
+def ltm_label(m):
+    """'2026-10' → «ноя25–окт26» (12 месяцев по m)."""
+    names = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
+    a = shift(m, -11)
+    return f"{names[int(a[5:]) - 1]}{a[2:4]}–{names[int(m[5:]) - 1]}{m[2:4]}"
 
 
 def ytd_label(m):
