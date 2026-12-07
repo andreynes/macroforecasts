@@ -10,6 +10,7 @@
 #   bash ops/vm/site_jobs.sh ruble        # «Рубль»: update_ruble_tab.sh без Мосбиржи (~/rub — RMM, ОРФР, модель экспортеров)
 #   bash ops/vm/site_jobs.sh exporters    # по будням 10:20: новый выпуск ОРФР ЦБ (update_orfr.py --auto) и раз в неделю —
 #                                          collect_data.py модели экспортеров; что-то изменилось → в бакет и сразу «Рубль»
+#   bash ops/vm/site_jobs.sh budget       # «Бюджет»: файлы Минфина из бакета (их шлёт Mac) → data_scripts/budget.py build
 #   ngd и ruble: таймер каждый час; считают, если пришли новые входные книги (Mac шлёт их сам — inputs_sync.py push) или
 #   ещё не считали в этой половине дня (до/после 16:00 — курс ЦБ на завтра); общая блокировка — у них общие файлы НГД.
 #
@@ -17,13 +18,13 @@
 # опубликовано с Mac) → пересчитать → если файлы раздела изменились — publish.sh <раздел>, иначе ничего не публиковать.
 # Окружение (задаётся в юните): SITE_DIR, PY, YC, PUBLISH_AUTH=instance, SITE_AUTH_LOCKBOX_ID, PUBLISHER_NAME.
 set -uo pipefail
-JOB="${1:?задача: analysts | cbr_models | yield | ngd | ruble | exporters}"
+JOB="${1:?задача: analysts | cbr_models | yield | ngd | ruble | exporters | budget}"
 SITE="${SITE_DIR:-$HOME/macroforecasts}"
 PY="${PY:-$HOME/venv/bin/python}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/site_jobs"; mkdir -p "$STATE"
 cd "$SITE" || exit 1
 exec 9>"$STATE/$JOB.lock"; flock -n 9 || { echo "⏭ $JOB уже идёт — пропускаю"; exit 0; }
-export NGD_DIR="${NGD_DIR:-$HOME/ngd}" RUB_DIR="${RUB_DIR:-$HOME/rub}"
+export NGD_DIR="${NGD_DIR:-$HOME/ngd}" RUB_DIR="${RUB_DIR:-$HOME/rub}" BUDGET_DIR="${BUDGET_DIR:-$HOME/budget}"
 # ngd/ruble: входные книги из бакета + решение, считать ли (метка: день, половина дня, отпечаток книг)
 inputs_due() {   # $1 — задача; печатает метку, возвращает 1, если в этой половине дня с этими книгами уже считали
   "$PY" data_scripts/inputs_sync.py pull || return 2
@@ -143,6 +144,16 @@ PY
     bash "$0" ruble || RC=1                                # «Рубль» сразу по новым данным
   fi
   exit $RC
+  ;;
+budget)
+  # исполнение бюджетов — файлы Минфина (Mac: budget.py fetch → inputs_sync push); планы — data_scripts/budget_plans.json (git);
+  # ВВП — ~/gdp/raw/rosstat_vvp_kvartal.xlsx (раздел «ВВП»). Вывод детерминирован: нет новых данных — публиковать нечего.
+  mkdir -p "$BUDGET_DIR"
+  "$PY" data_scripts/inputs_sync.py pull || { echo "⛔ файлы Минфина из бакета не забраны — не считаю"; exit 1; }
+  ./publish.sh budget --pull || exit 1
+  before=$(digest budget)
+  "$PY" data_scripts/budget.py build || { echo "⛔ budget.py build не прошёл — не публикую"; exit 1; }
+  publish_if_changed budget "$before"
   ;;
 *) echo "неизвестная задача: $JOB"; exit 2 ;;
 esac

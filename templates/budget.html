@@ -1,0 +1,350 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  /* как на «Кредите» (cr-*): короткие подписи, легенда над графиком */
+  .bd-note { font-size: .84rem; color: var(--text-80); }
+  .bd-section { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-80); font-weight: 700; margin: 1.4rem 0 .6rem; }
+  .bd-btns .btn.active { background: rgba(255,255,255,.18); }
+  .bd-table { width: 100%; font-variant-numeric: tabular-nums; font-size: .88rem; border-collapse: collapse; }
+  .bd-table th, .bd-table td { padding: .32rem .5rem; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .bd-table th:first-child, .bd-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--card, #171c2a); z-index: 1; }
+  .bd-table thead th { color: var(--text-80); font-weight: 600; font-size: .78rem; border-bottom: 1px solid rgba(255,255,255,.2); vertical-align: bottom; }
+  .bd-table td.l0 { font-weight: 700; }
+  .bd-table td.l1 { padding-left: 1.3rem; }
+  .bd-table td.l2 { padding-left: 2.4rem; color: var(--text-80); }
+  .bd-table tr.r-bal td { font-weight: 700; border-top: 1px solid rgba(255,255,255,.2); }
+  .bd-table .c-ytd { background: rgba(155,231,255,.06); }
+  .bd-table .c-plan, .bd-table .c-estimate { color: #c9d4ff; }
+  .bd-table .c-first-plan { border-left: 1px solid rgba(255,255,255,.25); }
+  .bd-table .neg { color: #ff8a8a; }
+  .bd-table .sub { display: block; font-size: .72rem; color: var(--text-80); font-weight: 400; }
+  .bd-scroll { overflow-x: auto; }
+  details.bd-more { margin-top: .4rem; }
+  details.bd-more summary { cursor: pointer; color: #9be7ff; font-size: .8rem; list-style: none; display: inline-block; }
+  details.bd-more summary::-webkit-details-marker { display: none; }
+  details.bd-more summary::before { content: "▸ "; }
+  details.bd-more[open] summary::before { content: "▾ "; }
+  details.bd-more > div { margin-top: .35rem; padding-left: .6rem; border-left: 2px solid rgba(155,231,255,.25); }
+</style>
+
+<div id="bdError" class="alert alert-warning" hidden></div>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <div class="bd-note me-auto" id="bdAsOf"></div>
+  <span class="bd-note">Единицы:</span>
+  <div class="d-flex gap-1 bd-btns" id="unitBtns"></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1">Федеральный бюджет</h5>
+    <div class="small text-muted mb-2" id="fedSub"></div>
+    <div class="bd-scroll"><table class="bd-table" id="tblFed"></table></div>
+  </div></div></div>
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1">Консолидированный бюджет (бюджетная система)</h5>
+    <div class="small text-muted mb-2" id="conSub"></div>
+    <div class="bd-scroll"><table class="bd-table" id="tblCon"></table></div>
+    <details class="bd-more"><summary>Подробнее</summary><div class="bd-note" id="tblNotes"></div></details>
+  </div></div></div>
+</div>
+
+<div class="d-flex flex-wrap align-items-center gap-2 mt-4">
+  <span class="bd-note">Графики помесячно:</span>
+  <div class="d-flex gap-1 bd-btns" id="budBtns"></div>
+</div>
+
+<div class="bd-section">Доходы</div>
+<div class="row g-4">
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="Доходы по годам">Доходы по годам</h5>
+    <div class="small text-muted mb-2">Минфин: факт; текущий год — оценка, дальше — план (ОНБНТП).</div>
+    <div class="d-flex gap-1 flex-wrap mb-2 bd-btns" id="revYBtns"></div>
+    <div id="chRevYear" class="chart"></div>
+  </div></div></div>
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="Доходы за 12 месяцев">Доходы за 12 месяцев</h5>
+    <div class="small text-muted mb-2">Скользящая сумма за 12 месяцев.</div>
+    <div id="chRev12" class="chart"></div>
+  </div></div></div>
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="Ненефтегазовые доходы за 12 месяцев: состав">Ненефтегазовые доходы за 12 месяцев: состав</h5>
+    <div class="small text-muted mb-2">Скользящая сумма за 12 месяцев по основным налогам.</div>
+    <div id="chNog12" class="chart"></div>
+  </div></div></div>
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1">Доходы с начала года, трлн ₽</h5>
+    <div class="small text-muted mb-2">Накоплено с начала года; текущий год — белая линия.</div>
+    <div class="d-flex gap-1 flex-wrap mb-2 bd-btns" id="revCumBtns"></div>
+    <div id="chRevCum" class="chart"></div>
+  </div></div></div>
+</div>
+
+<div class="bd-section">Расходы</div>
+<div class="row g-4">
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="Расходы по годам">Расходы по годам</h5>
+    <div class="small text-muted mb-2">Федеральный и консолидированный бюджеты; текущий год — оценка, дальше — план.</div>
+    <div id="chExpYear" class="chart"></div>
+  </div></div></div>
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="Расходы за 12 месяцев">Расходы за 12 месяцев</h5>
+    <div class="small text-muted mb-2">Скользящая сумма за 12 месяцев; пунктир — тот же показатель доходов.</div>
+    <div id="chExp12" class="chart"></div>
+  </div></div></div>
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1">Расходы по месяцам, трлн ₽</h5>
+    <div class="small text-muted mb-2">Месячные расходы за последние годы.</div>
+    <div id="chExpMonth" class="chart"></div>
+  </div></div></div>
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1">Расходы с начала года, трлн ₽</h5>
+    <div class="small text-muted mb-2">Накоплено с начала года; текущий год — белая линия.</div>
+    <div id="chExpCum" class="chart"></div>
+  </div></div></div>
+</div>
+
+<div class="bd-section">Дефицит</div>
+<div class="row g-4">
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="Дефицит (−) / профицит (+) по годам">Дефицит (−) / профицит (+) по годам</h5>
+    <div class="small text-muted mb-2">Текущий год — оценка, дальше — план; линия — ненефтегазовый дефицит ФБ.</div>
+    <div id="chBalYear" class="chart"></div>
+  </div></div></div>
+  <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
+    <h5 class="card-title mb-1" data-unit-title="Дефицит (−) / профицит (+) за 12 месяцев">Дефицит (−) / профицит (+) за 12 месяцев</h5>
+    <div class="small text-muted mb-2">Скользящая сумма за 12 месяцев.</div>
+    <div id="chBal12" class="chart"></div>
+  </div></div></div>
+  <div class="col-12"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1">Дефицит (−) / профицит (+) с начала года, трлн ₽</h5>
+    <div class="small text-muted mb-2">Накоплено с начала года; текущий год — белая линия; справа — оценка Минфина на год.</div>
+    <div id="chBalCum" class="chart"></div>
+  </div></div></div>
+</div>
+
+<div class="bd-note mt-4" id="bdFoot"></div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const css = getComputedStyle(document.documentElement);
+  const bgCard = css.getPropertyValue('--card').trim() || '#171c2a';
+  const grid = css.getPropertyValue('--grid').trim() || '#263043';
+  const text80 = css.getPropertyValue('--text-80').trim() || '#b1b7c3';
+  const PAL = ['#2f80ed', '#ff72c0', '#4caf50', '#ffd54f', '#9333ea', '#26c6da', '#ff9f43', '#a0a7b4'];
+  const MS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const MF = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+  const nf = (v, d = 1) => v == null ? '—' : v.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const sg = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : '') + nf(v, d);
+  const mlab = m => { const [y, mm] = m.split('-'); return MS[+mm - 1] + ' ' + y; };
+  const mfull = m => { const [y, mm] = m.split('-'); return MF[+mm - 1] + ' ' + y; };
+  const T = v => v == null ? null : v / 1000;               // млрд → трлн
+  const zero = { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 0, y1: 0, line: { color: text80, width: 1 } };
+
+  function layout(extra) {
+    return Object.assign({
+      margin: { l: 48, r: 12, t: 10, b: 36 }, paper_bgcolor: bgCard, plot_bgcolor: bgCard,
+      font: { family: 'Montserrat, system-ui', color: 'white', size: 11 },
+      xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80 }, nticks: 12 },
+      yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80 },
+      legend: { orientation: 'h', x: 0, xanchor: 'left', y: 1.02, yanchor: 'bottom', font: { color: text80, size: 11 } },
+      hoverlabel: { bgcolor: '#0f1220', font: { color: '#fff' } }, hovermode: 'x unified',
+    }, extra || {});
+  }
+  const plot = (el, tr, ex) => Plotly.react(el, tr, layout(ex), { displayModeBar: false, responsive: true, locale: 'ru' });
+  const line = (name, x, y, i, ex) => Object.assign({ type: 'scatter', mode: 'lines', name, x, y, connectgaps: false,
+    line: { color: PAL[i], width: 2 }, hovertemplate: '%{y:.1f}' }, ex || {});
+  const bar = (name, x, y, i, ex) => Object.assign({ type: 'bar', name, x, y, marker: { color: PAL[i] }, hovertemplate: '%{y:.1f}' }, ex || {});
+  const buttons = (el, items, cur, onPick) => {
+    $(el).innerHTML = items.map(([k, l]) => `<button class="btn btn-sm btn-outline-light" data-k="${k}">${l}</button>`).join('');
+    $(el).querySelectorAll('button').forEach(b => {
+      b.classList.toggle('active', b.dataset.k === cur);
+      b.onclick = () => onPick(b.dataset.k);
+    });
+  };
+
+  // кнопка «Скачать PNG» — как на «Рубле»/«Кредите»: в картинку добавляется заголовок карточки
+  function addPngButtons() {
+    document.querySelectorAll('div.chart').forEach(el => {
+      const body = el.closest('.card-body');
+      if (!body || body.querySelector('.png-btn')) return;
+      const titleEl = body.querySelector('.card-title');
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn btn-outline-light btn-sm png-btn';
+      btn.textContent = 'Скачать PNG'; btn.style.cssText = 'padding:1px 10px; font-size:12px;';
+      const row = document.createElement('div'); row.className = 'd-flex justify-content-end mb-1'; row.appendChild(btn);
+      el.parentNode.insertBefore(row, el);
+      btn.addEventListener('click', async () => {
+        if (!el.layout) return;
+        const title = titleEl ? titleEl.textContent.trim() : el.id;
+        const m = el.layout.margin || {};
+        const old = { title: el.layout.title || { text: '' }, 'margin.t': m.t ?? 10 };
+        const legendTop = el.layout.legend && el.layout.legend.y > 1 && el.layout.showlegend !== false ? 70 : 0;
+        try {
+          await Plotly.relayout(el, { title: { text: title, x: 0.01, xanchor: 'left', y: 0.99, yanchor: 'top', font: { size: 16, color: 'white' } },
+                                      'margin.t': (m.t ?? 10) + 44 + legendTop });
+          const name = title.replace(/[^0-9A-Za-zА-Яа-яЁё]+/g, '_').replace(/^_|_$/g, '').slice(0, 80);
+          await Plotly.downloadImage(el, { format: 'png', filename: name || 'budget_chart', scale: 2,
+                                           width: el.clientWidth, height: el.clientHeight + 44 + legendTop });
+        } finally { await Plotly.relayout(el, old); }
+      });
+    });
+  }
+
+  const QS = new URLSearchParams(location.search);   // ссылка на вид: ?unit=pct&bud=consolidated
+  let D, unit = QS.get('unit') === 'pct' ? 'pct' : 'trln', bud = QS.get('bud') === 'consolidated' ? 'consolidated' : 'federal';
+  const U = () => unit === 'pct' ? '% ВВП' : 'трлн ₽';
+  const BUD = { federal: 'Федеральный', consolidated: 'Консолидированный' };
+
+  // ---------- таблицы ----------
+  function table(el, sec) {
+    const t = D[sec].table, cols = t.columns, pct = unit === 'pct';
+    const firstPlan = cols.findIndex(c => c.kind === 'estimate' || c.kind === 'plan');
+    const cls = (c, i) => `c-${c.kind}${i === firstPlan ? ' c-first-plan' : ''}`;
+    const head = '<thead><tr><th>' + (pct ? '% ВВП' : 'трлн ₽') + '</th>' + cols.map((c, i) => {
+      let l = c.label.replace(' ', '<br>');
+      if (c.kind === 'ytd') l = c.label.replace(' ', '<br>') + (c.prelim ? '*' : '') + '<span class="sub">г/г</span>';
+      return `<th class="${cls(c, i)}">${l}</th>`;
+    }).join('') + '</tr></thead>';
+    const body = t.rows.map(r => {
+      const tds = cols.map((c, i) => {
+        if (c.kind === 'ytd') {
+          if (pct) return `<td class="${cls(c, i)}">—</td>`;
+          const v = r.values.ytd;
+          const sub = r.ytd_yoy != null ? sg(r.ytd_yoy) + '%' : (r.ytd_prev != null ? 'год назад ' + nf(T(r.ytd_prev)) : '');
+          return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(T(v))}<span class="sub">${sub}</span></td>`;
+        }
+        const v = pct ? r.pct_gdp[c.key] : T(r.values[c.key]);
+        return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(v)}</td>`;
+      }).join('');
+      return `<tr class="r-${r.key}"><td class="l${r.level}">${r.label}</td>${tds}</tr>`;
+    }).join('');
+    $(el).innerHTML = head + '<tbody>' + body + '</tbody>';
+  }
+
+  // ---------- графики ----------
+  const ylab = s => ({ yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, title: { text: s, font: { color: text80, size: 11 } } } });
+  const annX = A => A.years.map((y, i) => A.kind[i] === 'fact' ? y : y + (A.kind[i] === 'estimate' ? '<br>оц.' : '<br>план'));
+  const annAxis = { xaxis: { type: 'category', gridcolor: grid, tickfont: { color: text80, size: 9 }, tickangle: 0, nticks: 40 } };
+  const annV = (A, k) => { const s = A.series[k]; return s ? (unit === 'pct' ? s.pct_gdp : s.value.map(T)) : []; };
+  const from = (arr, v) => Math.max(0, arr.indexOf(v));
+  const r12 = (sec, k) => { const s = D[sec].roll12[k]; return s ? (unit === 'pct' ? s.pct_gdp : s.sum.map(T)) : []; };
+  const setTitles = () => document.querySelectorAll('[data-unit-title]').forEach(e => e.textContent = e.dataset.unitTitle + ', ' + U());
+
+  let revYK = 'federal';
+  function drawRevYear() {
+    const A = D[revYK].annual, i0 = from(A.years, '2011'), x = annX(A).slice(i0);
+    plot('chRevYear', [
+      bar('Нефтегазовые', x, annV(A, 'og').slice(i0), 6),
+      bar('Ненефтегазовые', x, annV(A, 'nog').slice(i0), 0),
+    ], Object.assign({ barmode: 'stack' }, annAxis, ylab(U())));
+    buttons('revYBtns', [['federal', 'Федеральный'], ['consolidated', 'Консолидированный']], revYK, k => { revYK = k; drawRevYear(); });
+  }
+
+  function cumByYear(sec, key, el, extra) {
+    const S = D[sec], ms = S.months, cur = S.last_month.slice(0, 4);
+    const years = [String(+cur - 4), String(+cur - 3), String(+cur - 2), String(+cur - 1), cur];
+    const tr = years.map((y, j) => {
+      const yv = MS.map((_, k) => { const i = ms.indexOf(`${y}-${String(k + 1).padStart(2, '0')}`); return i < 0 ? null : T(S.cum[key][i]); });
+      return line(y, MS, yv, j, { line: y === cur ? { color: '#fff', width: 3 } : { color: PAL[[7, 5, 4, 1][j] ?? 0], width: 1.8 } });
+    });
+    (extra || []).forEach(e => tr.push(e));
+    plot(el, tr, Object.assign({ shapes: [zero] }, ylab('трлн ₽')));
+  }
+
+  let revCumK = 'rev';
+  function drawRevCum() {
+    cumByYear(bud, revCumK, 'chRevCum');
+    buttons('revCumBtns', [['rev', 'Все доходы'], ['og', 'Нефтегазовые'], ['nog', 'Ненефтегазовые']], revCumK, k => { revCumK = k; drawRevCum(); });
+  }
+
+  function drawMonthly() {
+    const S = D[bud], ms = S.months, i0 = from(ms, '2015-12'), x = ms.slice(i0).map(mlab);
+    plot('chRev12', [
+      line('Все доходы', x, r12(bud, 'rev').slice(i0), 0, { line: { color: '#fff', width: 2.5 } }),
+      line('Нефтегазовые', x, r12(bud, 'og').slice(i0), 6),
+      line('Ненефтегазовые', x, r12(bud, 'nog').slice(i0), 0),
+    ], ylab(U()));
+    // состав ННГД: федеральный — НДС внутр./на импорт, прибыль, акцизы, пошлины; консолидированный — плюс взносы и НДФЛ
+    const j0 = from(ms, '2019-12'), xc = ms.slice(j0).map(mlab);
+    const parts = bud === 'federal'
+      ? [['vat_dom', 'НДС внутренний', 0], ['vat_imp', 'НДС на импорт', 5], ['profit', 'Налог на прибыль', 2], ['exc', 'Акцизы', 3], ['duties', 'Ввозные пошлины', 4], ['rest_nog', 'Прочие', 7]]
+      : [['ins', 'Страховые взносы', 1], ['vat', 'НДС', 0], ['ndfl', 'НДФЛ', 6], ['profit', 'Налог на прибыль', 2], ['exc', 'Акцизы', 3], ['duties', 'Ввозные пошлины', 4], ['rest_nog', 'Прочие', 7]];
+    plot('chNog12', parts.map(([k, l, c]) => bar(l, xc, r12(bud, k).slice(j0), c)), Object.assign({ barmode: 'stack', bargap: 0.15 }, ylab(U())));
+    plot('chExp12', [
+      line('Расходы', x, r12(bud, 'exp').slice(i0), 1, { line: { color: PAL[1], width: 2.5 } }),
+      line('Доходы', x, r12(bud, 'rev').slice(i0), 7, { line: { color: PAL[7], width: 1.5, dash: 'dash' } }),
+    ], ylab(U()));
+    // расходы по месяцам: группы по месяцам, последние 4 года
+    const cur = S.last_month.slice(0, 4), yrs = [String(+cur - 3), String(+cur - 2), String(+cur - 1), cur];
+    plot('chExpMonth', yrs.map((y, j) => bar(y, MS, MS.map((_, k) => {
+      const i = ms.indexOf(`${y}-${String(k + 1).padStart(2, '0')}`); return i < 0 ? null : T(S.monthly.exp[i]);
+    }), [7, 5, 4, 0][j], y === cur ? { marker: { color: '#fff' } } : {})), Object.assign({ barmode: 'group' }, ylab('трлн ₽')));
+    cumByYear(bud, 'exp', 'chExpCum');
+    // дефицит с начала года + оценка на год (точка в декабре)
+    const A = D[bud].annual, est = A.years.indexOf(cur);
+    const extra = est >= 0 && A.kind[est] !== 'fact' && A.series.bal ? [{
+      type: 'scatter', mode: 'markers', name: `${cur}: оценка Минфина на год`, x: ['дек'], y: [T(A.series.bal.value[est])],
+      marker: { color: '#fff', size: 10, symbol: 'diamond' }, hovertemplate: '%{y:.1f}' }] : [];
+    cumByYear(bud, 'bal', 'chBalCum', extra);
+    const nb = bud === 'federal' ? [line('Ненефтегазовый дефицит', x, r12(bud, 'nog_bal').slice(i0), 6, { line: { color: PAL[6], width: 1.5 } })] : [];
+    plot('chBal12', [line('Дефицит / профицит', x, r12(bud, 'bal').slice(i0), 0, { line: { color: '#fff', width: 2.5 } })].concat(nb),
+      Object.assign({ shapes: [zero] }, ylab(U())));
+    drawRevCum();
+  }
+
+  function drawAnnual() {
+    const F = D.federal.annual, C = D.consolidated.annual, i0 = from(F.years, '2011'), x = annX(F).slice(i0);
+    const al = (A, k) => { const v = annV(A, k); return F.years.slice(i0).map(y => { const i = A.years.indexOf(y); return i < 0 ? null : v[i]; }); };
+    plot('chExpYear', [bar('Федеральный', x, al(F, 'exp'), 0), bar('Консолидированный', x, al(C, 'exp'), 7)],
+      Object.assign({ barmode: 'group' }, annAxis, ylab(U())));
+    plot('chBalYear', [
+      bar('Федеральный', x, al(F, 'bal'), 0), bar('Консолидированный', x, al(C, 'bal'), 7),
+      line('Ненефтегазовый дефицит ФБ', x, al(F, 'nog_bal'), 6, { line: { color: PAL[6], width: 2 } }),
+    ], Object.assign({ barmode: 'group', shapes: [zero] }, annAxis, ylab(U())));
+    drawRevYear();
+  }
+
+  function render() {
+    setTitles();
+    table('tblFed', 'federal');
+    table('tblCon', 'consolidated');
+    drawAnnual();
+    drawMonthly();
+    buttons('unitBtns', [['trln', 'трлн ₽'], ['pct', '% ВВП']], unit, k => { unit = k; render(); });
+    buttons('budBtns', [['federal', 'Федеральный бюджет'], ['consolidated', 'Консолидированный']], bud, k => { bud = k; render(); });
+  }
+
+  function init(data) {
+    D = data;
+    const F = D.federal, C = D.consolidated;
+    $('bdAsOf').textContent = `Федеральный бюджет — по ${mfull(F.last_month)}${F.prelim_month === F.last_month ? ' (предварительно)' : ''}, консолидированный — по ${mfull(C.last_month)}`;
+    $('fedSub').textContent = 'Минфин: 2019–2025 — исполнение, текущий год — с начала года (г/г — к тому же периоду) и оценка, дальше — план (ОНБНТП).';
+    $('conSub').textContent = 'Минфин: консолидированный бюджет РФ и государственных внебюджетных фондов; в плане — только итоги, НГД — как в федеральном.';
+    $('tblNotes').innerHTML = [
+      'Факт — накопленный итог за декабрь из «Краткой ежемесячной информации об исполнении» бюджетов (Минфин). ' +
+        (F.prelim_month === F.last_month ? `Данные за ${mfull(F.last_month)} — предварительные (*). ` : ''),
+      'Оценка и план — «Основные направления бюджетной, налоговой и таможенно-тарифной политики» Минфина (' +
+        `<a href="${D.sources.plans_url}" target="_blank" rel="noopener" class="text-light">ОНБНТП</a>): оценка ${D.federal.annual.years.find((y, i) => D.federal.annual.kind[i] === 'estimate') || ''}, план на три года; ` +
+        'дальше официальных планов нет.',
+      'Оборотные налоги и налоги на доходы в факте — сумма строк файла исполнения (НДС, акцизы, ввозные пошлины; налог на прибыль и НДФЛ), ' +
+        'в плане — группировка Минфина без акциза на газ и налога на прибыль по СРП: разница 1–2% в оборотных и до 7% в налогах на доходы.',
+      `% ВВП: факт — номинальный ВВП Росстата за год, план — базовый прогноз Минфина; за 12 месяцев — ВВП за 4 квартала (Росстат, по ${D.gdp_last_quarter.replace('-Q', ', ')} кв.; дальше — последняя сумма).`,
+      'Расходы по разделам Минфин публикует только по 2021 г., поэтому в таблицах — общий итог.',
+    ].join('<br>');
+    $('bdFoot').innerHTML = `Источники: <a href="${D.sources.federal}" target="_blank" rel="noopener" class="text-light">Минфин, исполнение федерального бюджета</a>; ` +
+      `<a href="${D.sources.consolidated}" target="_blank" rel="noopener" class="text-light">консолидированного бюджета</a>; ${D.sources.plans}; ${D.sources.gdp}.`;
+    render();
+    addPngButtons();
+  }
+
+  fetch('/api/budget', { credentials: 'same-origin' })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(init)
+    .catch(e => {
+      if (window.showDataLoadError) { window.showDataLoadError(e); return; }
+      $('bdError').hidden = false; $('bdError').textContent = 'Не удалось загрузить данные: ' + e.message;
+    });
+})();
+</script>
+{% endblock %}

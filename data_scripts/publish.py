@@ -98,6 +98,8 @@ SECTIONS = {
                           "pages": ["/inflation/monthly", "/api/inflation/monthly"]},
     # 26.11.2026: вкладка «Кредит» — расчёт andreynes/credit (машина ~/credit, run.sh)
     "credit": {"files": {"data/credit_money.json": "data/credit_money.json"}, "pages": ["/credit", "/api/credit"]},
+    # 07.12.2026: вкладка «Бюджет» — data_scripts/budget.py build (машина, site_jobs.sh budget; файлы Минфина шлёт Mac)
+    "budget": {"files": {"data/budget.json": "data/budget.json"}, "pages": ["/budget", "/api/budget"]},
     # ВВП: файл пишет run.sh из ~/Desktop/Совкомбанк/ВВП (репозиторий andreynes/gdp)
     "gdp": {"files": {"data/gdp_activity.json": "data/gdp_activity.json"}, "pages": ["/gdp", "/api/gdp"]},
     # 26.11.2026: вкладка «Потребактивность» — расчёт andreynes/consumer (машина ~/consumer, build.py)
@@ -429,7 +431,7 @@ def verify_site(section, expected):
 # ---------------- публикация и откат ----------------
 
 # Разделы, которые считает и публикует облачная машина (публикует всегда одна сторона). С Mac — только PUBLISH_FROM_MAC=1.
-VM_SECTIONS = {"ngd", "ruble", "analysts", "cbr_models", "inflation_monthly", "gdp", "credit", "consumer"}
+VM_SECTIONS = {"ngd", "ruble", "analysts", "cbr_models", "inflation_monthly", "gdp", "credit", "consumer", "budget"}
 
 
 def publish(section, as_of_override=None, dry_run=False):

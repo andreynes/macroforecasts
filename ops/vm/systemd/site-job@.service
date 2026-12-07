@@ -1,4 +1,4 @@
-# Вкладка сайта на облачной машине: ops/vm/site_jobs.sh <задача> (analysts | cbr_models | yield | ngd | ruble | exporters). 02.12.2026.
+# Вкладка сайта на облачной машине: ops/vm/site_jobs.sh <задача> (analysts | cbr_models | yield | ngd | ruble | exporters | budget). 02.12.2026.
 [Unit]
 Description=Сайт: задача %i (macro-calc)
 Wants=network-online.target

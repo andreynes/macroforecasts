@@ -1024,6 +1024,28 @@ def api_credit():
         return jsonify({"error": "Нет данных: запустите build.py в папке «Кредит»"}), 404
 
 
+BUDGET_DATA_FILE = "budget.json"  # data_scripts/budget.py build (машина, site_jobs.sh budget), на сайт — publish.sh budget
+
+
+@app.route("/budget")
+def budget():
+    return render_template(
+        "budget.html",
+        active_page="budget",
+        page_title="Бюджет",
+        page_subtitle="Федеральный и консолидированный бюджеты: факт с 2019 г., оценка и планы Минфина; доходы, расходы, дефицит"
+    )
+
+
+@app.route("/api/budget")
+def api_budget():
+    try:
+        with open(_data_file(BUDGET_DATA_FILE), encoding="utf-8") as f:
+            return app.response_class(f.read(), mimetype="application/json")
+    except FileNotFoundError:
+        return jsonify({"error": "Нет данных: python data_scripts/budget.py build"}), 404
+
+
 GDP_DATA_FILE = "gdp_activity.json"  # пишет run.sh в ~/Desktop/Совкомбанк/ВВП, на сайт — publish.sh gdp
 
 
@@ -1399,6 +1421,7 @@ DATA_JSON_FILES = [
     RUBLE_FX_FILE, CBR_FX_OPS_FILE, CNY_VOLUMES_FILE, EXPORTERS_NEED_FILE, FUTOI_DATA_FILE,
     OIL_EXPORTS_FILE, FX_SALES_RATIO_FILE, RUBLE_PAGE_FILE, NGD_DATA_FILE, CBR_MODELS_FILE,
     INFLATION_WEEKLY_FILE, INFLATION_MONTHLY_FILE, INFLATION_COMMENTARY_FILE, CREDIT_DATA_FILE, GDP_DATA_FILE, CONSUMER_DATA_FILE,
+    BUDGET_DATA_FILE,
 ]
 DATA_EXCEL_ENV = {
     "macro_main_linked.xlsx": "DATA_FILE",

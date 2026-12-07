@@ -33,6 +33,7 @@ import publish as P  # noqa: E402
 
 NGD_DIR = os.environ.get("NGD_DIR") or "/Users/andrejkrylov/Desktop/Совкомбанк/НГД"
 RUB_DIR = os.environ.get("RUB_DIR") or "/Users/andrejkrylov/Desktop/Совкомбанк/Рубль"
+BUDGET_DIR = os.environ.get("BUDGET_DIR") or "/Users/andrejkrylov/Desktop/Совкомбанк/Бюджет"
 PREFIX = "inputs"
 STATE = os.path.expanduser(os.environ.get("INPUTS_STATE", "~/.config/macro/inputs_push_state.json"))
 
@@ -47,6 +48,9 @@ INPUTS = [
     ("ruble", RUB_DIR, "Операции на валютном рынке (ОРФР, сводно).xlsx", "vm"),
     ("ruble", RUB_DIR, "Доля продаж валютной выручки (считалка).xlsx", "vm"),     # пишет fx_sales_ratio.py (задача ruble)
     ("ruble", RUB_DIR, "Модель экспортеров/Данные для модели экспортеров.xlsx", "vm"),
+    # «Бюджет» (07.12.2026): исполнение федерального и консолидированного бюджетов — budget.py fetch на Mac (машине Минфин 503)
+    ("budget", BUDGET_DIR, "minfin_fb_month.xlsx", "mac"),
+    ("budget", BUDGET_DIR, "minfin_kb_month.xlsx", "mac"),
 ]
 # папки — одним архивом (1160 файлов облигаций по одному слались бы ~40 мин); архив побайтно стабилен: без времени и владельцев
 DIRS = [("ruble", RUB_DIR, "Модель экспортеров/raw/bonds", "vm"),

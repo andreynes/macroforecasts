@@ -1,0 +1,378 @@
+"""Вкладка «Бюджет»: исполнение федерального и консолидированного бюджетов (Минфин) + планы (budget_plans.json).
+
+    python data_scripts/budget.py fetch   # Mac: файлы Минфина → BUDGET_DIR (машине minfin.gov.ru отвечает 503);
+                                          # в бакет их отправляет inputs_sync.py push (раздел inputs/budget/)
+    python data_scripts/budget.py build   # машина (site_jobs.sh budget): BUDGET_DIR + ВВП Росстата + планы → data/budget.json
+
+Источники:
+  - «Краткая ежемесячная информация об исполнении федерального бюджета» (млрд руб., накоплено с начала года, с 2011 г.;
+    последний месяц бывает предварительным — «окт.26 **») — https://minfin.gov.ru/ru/statistics/fedbud/
+  - то же по консолидированному бюджету РФ и государственных внебюджетных фондов — https://minfin.gov.ru/ru/statistics/conbud/
+  - номинальный ВВП по кварталам — Росстат, файл раздела «ВВП» (GDP_RAW; на машине ~/gdp/raw/rosstat_vvp_kvartal.xlsx);
+  - планы/оценки и ВВП на плановые годы — budget_plans.json (ОНБНТП Минфина; обновлять вручную, см. _comment в файле).
+Годовой факт = накопленный итог за декабрь. Расходы по разделам Минфин публикует только по 2021 г. — на вкладке их нет.
+Вывод детерминирован (без времени сборки): не изменились данные — файл байт в байт прежний, публиковать нечего.
+"""
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SITE = os.environ.get("SITE_DIR") or os.path.dirname(HERE)
+ON_VM = os.environ.get("PUBLISH_AUTH") == "instance"
+BUDGET_DIR = os.environ.get("BUDGET_DIR") or (os.path.expanduser("~/budget") if ON_VM
+                                               else "/Users/andrejkrylov/Desktop/Совкомбанк/Бюджет")
+GDP_RAW = os.environ.get("GDP_RAW") or (os.path.expanduser("~/gdp/raw/rosstat_vvp_kvartal.xlsx") if ON_VM
+                                        else "/Users/andrejkrylov/Desktop/Совкомбанк/ВВП/raw/rosstat_vvp_kvartal.xlsx")
+PLANS = os.path.join(HERE, "budget_plans.json")
+OUT = os.path.join(SITE, "data", "budget.json")
+
+MINFIN = "https://minfin.gov.ru"
+FILES = {  # имя в BUDGET_DIR: (страница Минфина, регулярное выражение ссылки на файл)
+    "minfin_fb_month.xlsx": ("/ru/statistics/fedbud/", r'href="(/common/upload/library/[^"]*Prilozhenie_3_dannye[^"]*_mes\.xlsx)"'),
+    "minfin_kb_month.xlsx": ("/ru/statistics/conbud/", r'href="(/common/upload/library/[^"]*Prilozhenie_8_dannye[^"]*_mesyats\.xlsx)"'),
+}
+MON = {"янв": 1, "фев": 2, "мар": 3, "апр": 4, "май": 5, "мая": 5, "июн": 6, "июл": 7, "авг": 8, "сен": 9, "окт": 10,
+       "ноя": 11, "дек": 12}
+
+# код строки в файле Минфина → ключ (коды нормализуются: без точки в конце)
+FB_CODES = {"1": "rev", "1.1": "og", "1.2": "nog", "1.2.1.1": "vat_dom", "1.2.1.2": "exc_dom", "1.2.1.3": "profit",
+            "1.2.1.4": "ndfl", "1.2.2.1": "vat_imp", "1.2.2.2": "exc_imp", "1.2.2.3": "duties", "1.2.3": "other_nog",
+            "2": "exp", "3": "bal", "3.1": "nog_bal", "4.1.2": "debt_dom_net", "4.1.6": "balances"}
+KB_CODES = {"1": "rev", "1.1": "og", "1.2": "nog", "1.2.1": "vat", "1.2.2": "exc", "1.2.3": "profit", "1.2.4": "ndfl",
+            "1.2.5": "duties", "1.2.6": "ins", "1.2.7": "other_nog", "2": "exp", "3": "bal", "3.1": "nog_bal"}
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+# ---------------- чтение файлов Минфина ----------------
+
+def read_month_book(path, codes):
+    """{'months': ['2011-01', …], 'prelim': '2026-10' | None, 'cum': {ключ: [значения | None]}} — накоплено с начала года."""
+    import openpyxl
+    ws = openpyxl.load_workbook(path, data_only=True, read_only=True).worksheets[0]
+    rows = [list(r) for r in ws.iter_rows(values_only=True)]
+    hdr_i = next(i for i, r in enumerate(rows[:10]) if r and str(r[0] or "").startswith("№"))
+    cols, prelim = [], None
+    for j, h in enumerate(rows[hdr_i]):
+        if j < 2 or h is None:
+            continue
+        if isinstance(h, (dt.date, dt.datetime)):
+            cols.append((j, f"{h.year}-{h.month:02d}"))
+            continue
+        m = re.match(r"\s*([а-я]{3})[а-я]*\.?\s*(\d{2,4})\s*(\*+)?", str(h).lower())
+        if m and m.group(1) in MON:
+            y = int(m.group(2)) + (2000 if len(m.group(2)) == 2 else 0)
+            cols.append((j, f"{y}-{MON[m.group(1)]:02d}"))
+            if m.group(3):
+                prelim = cols[-1][1]
+    months = [c[1] for c in cols]
+    if len(months) < 100 or months != sorted(months):
+        raise ValueError(f"{os.path.basename(path)}: странная шапка ({len(months)} месяцев)")
+    cum = {}
+    for r in rows[hdr_i + 1:]:
+        code = str(r[0] or "").strip().rstrip(".")
+        if code in codes and codes[code] not in cum:
+            cum[codes[code]] = [num(r[j]) if j < len(r) else None for j, _ in cols]
+    miss = [k for k in ("rev", "og", "nog", "exp", "bal") if k not in cum]
+    if miss:
+        raise ValueError(f"{os.path.basename(path)}: нет строк {miss}")
+    return {"months": months, "prelim": prelim, "cum": cum}
+
+
+def num(v):
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return float(str(v).replace(" ", "").replace(",", ".")) if v not in (None, "") and str(v).strip() else None
+    except ValueError:
+        return None
+
+
+def r1(v):
+    return None if v is None else round(v, 1)
+
+
+def add(*xs):
+    """Сумма; None, если нет первого слагаемого (остальные None считаются нулём — например, НДФЛ до 2021 г.)."""
+    if xs[0] is None:
+        return None
+    return sum(x or 0.0 for x in xs)
+
+
+# ---------------- ВВП ----------------
+
+def gdp_quarters():
+    """[(год, квартал, млрд руб.)] — Росстат, лист «2»: строки годов, кварталов, значений."""
+    import openpyxl
+    rows = [list(r) for r in openpyxl.load_workbook(GDP_RAW, data_only=True, read_only=True)["2"].iter_rows(values_only=True)]
+    yi = next(i for i, r in enumerate(rows) if any(isinstance(c, int) and 2000 < c < 2100 for c in r))
+    years, qs, vals = rows[yi], rows[yi + 1], rows[yi + 2]
+    out, y = [], None
+    for yy, qq, v in zip(years, qs, vals):
+        m = re.match(r"(\d{4})", str(yy)) if yy is not None else None
+        y = int(m.group(1)) if m else y
+        if y and qq and num(v) is not None:
+            out.append((y, ["I", "II", "III", "IV"].index(str(qq).split()[0]) + 1, num(v)))
+    return out
+
+
+# ---------------- сборка ----------------
+
+def derive(book, kind):
+    """Производные ряды (накоплено с начала года) по тем же месяцам."""
+    c = book["cum"]
+    n = len(book["months"])
+    g = lambda k: c.get(k, [None] * n)
+    if kind == "fed":
+        c["vat"] = [add(a, b) for a, b in zip(g("vat_dom"), g("vat_imp"))]
+        c["turnover"] = [add(a, b, d, e, f) for a, b, d, e, f in
+                         zip(g("vat_dom"), g("exc_dom"), g("vat_imp"), g("exc_imp"), g("duties"))]
+        c["income"] = [add(a, b) for a, b in zip(g("profit"), g("ndfl"))]
+        c["exc"] = [add(a, b) for a, b in zip(g("exc_dom"), g("exc_imp"))]
+        known = [g(k) for k in ("vat_dom", "vat_imp", "profit", "exc_dom", "exc_imp", "duties")]
+    else:
+        known = [g(k) for k in ("vat", "profit", "ndfl", "ins", "exc", "duties")]
+    c["rest_nog"] = [None if t is None or any(x is None for x in xs) else t - sum(xs)
+                     for t, *xs in zip(g("nog"), *known)]
+
+
+def monthly(book):
+    """Помесячные значения из накопленных: январь — сам итог, дальше разница с прошлым месяцем того же года."""
+    ms, out = book["months"], {}
+    for k, s in book["cum"].items():
+        v = []
+        for i, x in enumerate(s):
+            if x is None:
+                v.append(None)
+            elif ms[i].endswith("-01"):
+                v.append(x)
+            else:
+                prev = s[i - 1] if i and ms[i - 1][:4] == ms[i][:4] and ms[i - 1] == shift(ms[i], -1) else None
+                v.append(None if prev is None else x - prev)
+        out[k] = v
+    return out
+
+
+def shift(m, k):
+    y, mm = int(m[:4]), int(m[5:]) + k
+    while mm < 1:
+        y, mm = y - 1, mm + 12
+    while mm > 12:
+        y, mm = y + 1, mm - 12
+    return f"{y}-{mm:02d}"
+
+
+def rolling12(months, mon, gdp4m, keys):
+    """Суммы за 12 мес. (млрд) и они же в % ВВП за 4 квартала (после последнего квартала Росстата — последняя сумма)."""
+    out = {}
+    for k in keys:
+        s = mon.get(k)
+        if not s:
+            continue
+        sums, pct = [], []
+        for i in range(len(months)):
+            win = s[i - 11:i + 1] if i >= 11 else []
+            ok = len(win) == 12 and all(x is not None for x in win) and months[i - 11] == shift(months[i], -11)
+            v = sum(win) if ok else None
+            g = gdp4m(months[i])
+            sums.append(r1(v))
+            pct.append(None if v is None or not g else round(v / g * 100, 2))
+        out[k] = {"sum": sums, "pct_gdp": pct}
+    return out
+
+
+def build():
+    plans = json.load(open(PLANS, encoding="utf-8"))
+    fb = read_month_book(os.path.join(BUDGET_DIR, "minfin_fb_month.xlsx"), FB_CODES)
+    kb = read_month_book(os.path.join(BUDGET_DIR, "minfin_kb_month.xlsx"), KB_CODES)
+    derive(fb, "fed")
+    derive(kb, "con")
+
+    gq = gdp_quarters()
+    gdp_year = {}
+    for y in sorted({q[0] for q in gq}):
+        v = [q[2] for q in gq if q[0] == y]
+        if len(v) == 4:
+            gdp_year[str(y)] = sum(v)
+    for y, v in plans["gdp_trln"].items():
+        gdp_year.setdefault(y, v * 1000)
+    s4 = {}
+    for i in range(3, len(gq)):
+        s4[(gq[i][0], gq[i][1])] = sum(x[2] for x in gq[i - 3:i + 1])
+    last_q = (gq[-1][0], gq[-1][1])
+
+    def gdp4m(m):
+        y, q = int(m[:4]), (int(m[5:]) - 1) // 3 + 1
+        return s4.get((y, q)) or (s4.get(last_q) if (y, q) > last_q else None)
+
+    est_years = set(plans.get("estimate_years", []))
+    plan_years = sorted({y for sec in ("federal", "consolidated") for s in plans[sec].values() for y in s})
+
+    def section(book, kind):
+        ms, cum = book["months"], book["cum"]
+        mon = monthly(book)
+        last = ms[-1]
+        # годовой факт — декабрь каждого полного года
+        years = sorted({m[:4] for m in ms if m.endswith("-12")})
+        annual = {k: {y: r1(s[ms.index(f"{y}-12")]) for y in years} for k, s in cum.items()}
+        # план: федеральный — как в файле; консолидированный: НГД = НГД федерального (весь НГД — в федеральном бюджете)
+        pl = {k: dict(v) for k, v in plans["federal" if kind == "fed" else "consolidated"].items()}
+        if kind == "con":
+            pl["og"] = dict(plans["federal"]["og"])
+            pl["nog"] = {y: r - pl["og"][y] for y, r in pl["rev"].items() if y in pl["og"]}
+        # годовой ряд для графиков: факт 2011…, затем оценка/план (год, которого нет в факте)
+        ann_years = years + [y for y in plan_years if y not in years]
+        kinds = ["fact" if y in years else ("estimate" if y in est_years else "plan") for y in ann_years]
+        ann = {"years": ann_years, "kind": kinds, "gdp": [r1(gdp_year.get(y)) for y in ann_years], "series": {}}
+        for k in set(annual) | set(pl):
+            vals = [annual.get(k, {}).get(y) if y in years else r1(pl.get(k, {}).get(y)) for y in ann_years]
+            ann["series"][k] = {"value": vals,
+                                "pct_gdp": [None if v is None or not gdp_year.get(y) else round(v / gdp_year[y] * 100, 2)
+                                            for v, y in zip(vals, ann_years)]}
+        # таблица: 2019…последний полный год — факт; текущий год: с начала года (факт) и оценка; дальше — план
+        cur_y = last[:4]
+        cols = [{"key": y, "label": y, "kind": "fact"} for y in years if y >= "2019"]
+        if not last.endswith("-12"):
+            cols.append({"key": "ytd", "label": f"{cur_y} {ytd_label(last)}", "kind": "ytd",
+                         "prelim": book["prelim"] == last})
+        cols += [{"key": y, "label": f"{y} {'оценка' if y in est_years else 'план'}",
+                  "kind": "estimate" if y in est_years else "plan"} for y in plan_years if y not in years]
+        prev_last = shift(last, -12)
+        rows_def = TABLE_ROWS[kind]
+        rows = []
+        for key, label, level in rows_def:
+            vals, pct = {}, {}
+            for c in cols:
+                if c["kind"] == "fact":
+                    v = annual.get(key, {}).get(c["key"])
+                elif c["kind"] == "ytd":
+                    v = r1(cum.get(key, [None] * len(ms))[-1])
+                else:
+                    v = r1(pl.get(key, {}).get(c["key"]))
+                vals[c["key"]] = v
+                g = gdp_year.get(c["key"]) if c["kind"] != "ytd" else None
+                pct[c["key"]] = None if v is None or not g else round(v / g * 100, 2)
+            yoy = prev = None  # к тому же периоду прошлого года: доходы/расходы — г/г, %; сальдо — прошлогоднее значение
+            if prev_last in ms and not last.endswith("-12"):
+                a, b = cum.get(key, [None] * len(ms))[-1], cum.get(key, [None] * len(ms))[ms.index(prev_last)]
+                prev = r1(b)
+                if a is not None and b and key not in ("bal", "nog_bal"):
+                    yoy = round((a / b - 1) * 100, 1)
+            rows.append({"key": key, "label": label, "level": level, "values": vals, "pct_gdp": pct,
+                         "ytd_yoy": yoy, "ytd_prev": prev})
+        return {
+            "months": ms, "last_month": last, "prelim_month": book["prelim"],
+            "cum": {k: [r1(x) for x in v] for k, v in cum.items()},
+            "monthly": {k: [r1(x) for x in v] for k, v in mon.items()},
+            "roll12": rolling12(ms, mon, gdp4m, ["rev", "og", "nog", "exp", "bal", "nog_bal", "vat", "vat_dom", "vat_imp",
+                                                 "profit", "exc", "duties", "ins", "ndfl", "rest_nog"]),
+            "annual": ann,
+            "table": {"columns": cols, "rows": rows},
+        }
+
+    fed, con = section(fb, "fed"), section(kb, "con")
+    last = max(fed["last_month"], con["last_month"])
+    y, m = int(last[:4]), int(last[5:])
+    as_of = (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)).isoformat()
+    out = {
+        "data_as_of": as_of,
+        "federal": fed,
+        "consolidated": con,
+        "gdp_last_quarter": f"{last_q[0]}-Q{last_q[1]}",
+        "sources": {
+            "federal": MINFIN + FILES["minfin_fb_month.xlsx"][0],
+            "consolidated": MINFIN + FILES["minfin_kb_month.xlsx"][0],
+            "plans": plans["source"], "plans_url": plans.get("source_url"),
+            "gdp": "Росстат, номинальный ВВП по кварталам; на плановые годы — базовый прогноз Минфина (ОНБНТП)",
+        },
+    }
+    text = json.dumps(out, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else None
+    if old == text:
+        log(f"budget.json не изменился (данные по {as_of})")
+        return
+    tmp = OUT + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, OUT)
+    log(f"Обновлено: {OUT} — федеральный по {fed['last_month']}"
+        f"{' (предв.)' if fed['prelim_month'] == fed['last_month'] else ''}, консолидированный по {con['last_month']}")
+
+
+def ytd_label(m):
+    names = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
+    k = int(m[5:])
+    return "янв" if k == 1 else f"янв–{names[k - 1]}"
+
+
+TABLE_ROWS = {
+    "fed": [("rev", "Доходы", 0), ("og", "Нефтегазовые доходы", 1), ("nog", "Ненефтегазовые доходы", 1),
+            ("turnover", "оборотные налоги (НДС, акцизы, пошлины)", 2), ("income", "налоги на доходы (прибыль, НДФЛ)", 2),
+            ("exp", "Расходы", 0), ("bal", "Дефицит (−) / профицит (+)", 0), ("nog_bal", "Ненефтегазовый дефицит", 1)],
+    "con": [("rev", "Доходы", 0), ("og", "Нефтегазовые доходы", 1), ("nog", "Ненефтегазовые доходы", 1),
+            ("ins", "страховые взносы", 2), ("vat", "НДС", 2), ("ndfl", "НДФЛ", 2), ("profit", "налог на прибыль", 2),
+            ("exp", "Расходы", 0), ("bal", "Дефицит (−) / профицит (+)", 0)],
+}
+
+
+# ---------------- Mac: забрать файлы Минфина ----------------
+
+def curl(url, dest=None, timeout=120):
+    """Системный curl (сертификат Минфина — российский УЦ; TLS-проверку не отключаем)."""
+    cmd = ["curl", "-sfL", "-m", str(timeout), "--retry", "2", "-A", "Mozilla/5.0"] + (["-o", dest] if dest else []) + [url]
+    r = subprocess.run(cmd, capture_output=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"curl {url}: код {r.returncode}")
+    return r.stdout
+
+
+def fetch():
+    os.makedirs(BUDGET_DIR, exist_ok=True)
+    changed = 0
+    for name, (page, rx) in FILES.items():
+        try:
+            html_ = curl(MINFIN + page).decode("utf-8", "ignore")
+            m = re.search(rx, html_)
+            if not m:
+                raise RuntimeError(f"на странице {page} нет ссылки на файл")
+            url = MINFIN + urllib.parse.quote(m.group(1), safe="/")
+            fd, tmp = tempfile.mkstemp(suffix=".xlsx", dir=BUDGET_DIR)
+            os.close(fd)
+            curl(url, tmp)
+            codes = FB_CODES if name.startswith("minfin_fb") else KB_CODES
+            new = read_month_book(tmp, codes)          # не книга / другая шапка — исключение, прежний файл остаётся
+            dest = os.path.join(BUDGET_DIR, name)
+            old = read_month_book(dest, codes) if os.path.exists(dest) else None
+            if old == new:
+                os.remove(tmp)
+                log(f"{name}: без изменений (по {new['months'][-1]})")
+            else:
+                os.replace(tmp, dest)
+                os.chmod(dest, 0o644)
+                changed += 1
+                log(f"{name}: обновлён — по {new['months'][-1]}{' (предв.)' if new['prelim'] else ''} ← {url}")
+        except Exception as e:
+            log(f"⛔ {name}: {e}")
+            for f in os.listdir(BUDGET_DIR):
+                if f.startswith("tmp") and f.endswith(".xlsx"):
+                    os.remove(os.path.join(BUDGET_DIR, f))
+    log(f"Файлов Минфина обновлено: {changed}")
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "fetch":
+        fetch()
+    elif cmd == "build":
+        build()
+    else:
+        sys.exit(__doc__)

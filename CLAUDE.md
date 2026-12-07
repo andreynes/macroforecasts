@@ -137,6 +137,14 @@ sudo; администрирование — `ssh macro-calc-admin` (польз�
 - Вкладка «Кредит» (`/credit`, `/api/credit` ← `data/credit_money.json`, под входом; с 26.11.2026 в main) — расчёт в репо
   andreynes/credit (машина `~/credit`, Mac `~/Desktop/Совкомбанк/Кредит`, см. его CLAUDE.md), на сайт — `publish.sh credit`.
   Реальные ставки: основная — КС минус ожидания населения (inFOM); для сравнения — аналитики, предприятия, ИПЦ SAAR, ИПЦ г/г.
+- Вкладка «Бюджет» (`/budget`, `/api/budget` ← `data/budget.json`, `templates/budget.html`, под входом; с 07.12.2026; раздел
+  `budget` в publish.py, VM_SECTIONS). `data_scripts/budget.py fetch` (Mac, push_inputs.sh раз в 3 ч 9–21: «Краткая ежемесячная
+  информация об исполнении» ФБ и консолидированного бюджета с minfin.gov.ru → `~/Desktop/Совкомбанк/Бюджет/minfin_{fb,kb}_month.xlsx`
+  → inputs_sync `inputs/budget/`) и `build` (машина: `site_jobs.sh budget`, таймер `site-job@budget` каждый час 9:55–22:55;
+  BUDGET_DIR=~/budget, ВВП — ~/gdp/raw/rosstat_vvp_kvartal.xlsx). Планы/оценка — `data_scripts/budget_plans.json` (ОНБНТП Минфина,
+  править вручную осенью и после поправок в закон). Таблицы: факт 2019+, текущий год с начала года (г/г) и оценка, план; оборотные
+  налоги и налоги на доходы в факте — сумма строк файла (у Минфина в плане без акциза на газ и прибыли по СРП). Расходы по
+  разделам Минфин публикует только по 2021 г. — их нет. Вывод детерминирован (без времени сборки).
 - Вкладка «Потребактивность» (`/consumer`, `/api/consumer`, `templates/consumer.html`, под входом; с 26.11.2026 в main; раздел
   `consumer` в publish.py → `data/consumer_activity.json`). Расчёт — andreynes/consumer (машина `~/consumer`, Mac
   `~/Desktop/Совкомбанк/Потребление`, `build.py`; СберИндекс — CSV через бота).
