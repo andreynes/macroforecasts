@@ -14,7 +14,7 @@
 (модель НГД, Brent — консенсус аналитиков, курс — «Макропрогнозы», цена отсечения $59 в 2026 г. и $50 с 2027 г.;
 объявленные Минфином месяцы — как есть), операции месяца R поровну по рабочим дням с 5-го р.д. R по 4-й р.д. R+1;
 ЦБ регулярные — объявленные на текущее полугодие, на следующее — зеркалирование инвестиций ФНБ за прошлое полугодие
-(FNB_INVEST ниже); нерегулярные — объявленные (в прогнозе — 0, если ЦБ не объявил).
+(FNB_INVEST — чистые вложения ФНБ за текущее полугодие, как на вкладке НГД); нерегулярные — объявленные (в прогнозе — 0, если ЦБ не объявил).
 Запуск: python data_scripts/update_cbr_fx_ops.py → data/cbr_fx_ops.json.
 """
 import html
@@ -35,9 +35,32 @@ NGD_DIR = os.environ.get("NGD_DIR") or "/Users/andrejkrylov/Desktop/Совком
 START = "2023-01-01"
 EXPORTERS_DIR = os.environ.get("EXPORTERS_DIR") or "/Users/andrejkrylov/Desktop/Совкомбанк/Рубль/Модель экспортеров"
 # Инвестиции ФНБ, которые ЦБ будет зеркалировать в следующем полугодии (млрд руб.), и период зеркалирования.
-# I пол. 2027: размещения ФНБ в июле–октябре 2026 г. по сообщениям Минфина (июль 127,8; август 93,9; сентябрь 1,1;
-# октябрь 26,0) — оценка, пока ЦБ не объявил объём в конце декабря.
-FNB_INVEST = [("2027-01-11", "2027-06-30", 248.7)]
+# С 08.12.2026 — как на вкладке НГД: чистые вложения ФНБ (размещения − погашения) за текущее полугодие по сообщениям
+# Минфина из data/ngd_dashboard.json (fnb_halves, cbr_next), пока ЦБ не объявил объём. Нет файла — запасное значение ниже
+# (валовые размещения июль–октябрь 2026 г.).
+FNB_INVEST_FALLBACK = [("2027-01-11", "2027-06-30", 248.7)]
+RU_MON_GEN = {"января": 1, "февраля": 2, "марта": 3, "апреля": 4, "мая": 5, "июня": 6, "июля": 7, "августа": 8,
+              "сентября": 9, "октября": 10, "ноября": 11, "декабря": 12}
+
+
+def fnb_invest():
+    try:
+        d = json.load(open(os.path.join(BASE_DIR, "data", "ngd_dashboard.json"), encoding="utf-8"))
+        nxt = d["cbr_next"]
+        h = next(x for x in d["fnb_halves"] if x["label"] == nxt["fnb_half"])
+        dd, mon, yy = nxt["first"].split()[:3]
+        first = date(int(yy), RU_MON_GEN[mon], int(dd))
+        half, y = h["next"].split(" пол. ")
+        end = f"{y}-06-30" if half == "I" else f"{y}-12-31"
+        if first.isoformat() > end or h.get("net") is None:
+            raise ValueError("период зеркалирования не сходится")
+        return [(first.isoformat(), end, round(h["net"], 1))]
+    except Exception as e:  # noqa
+        print(f"  ⚠ ФНБ из ngd_dashboard.json не взят ({e}) — запасное значение", file=sys.stderr)
+        return FNB_INVEST_FALLBACK
+
+
+FNB_INVEST = fnb_invest()
 
 
 def liquidity_fact():
