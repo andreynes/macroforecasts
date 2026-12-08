@@ -180,7 +180,7 @@ sudo; администрирование — `ssh macro-calc-admin` (польз�
 5а. `fx_sales_ratio.py` (там же) → `data/fx_sales_ratio.json` — график «Продажи валюты нефин. компаниями и доля от экспорта (лаг 1,5 мес.)» (столбцы S всего; линии: оценка доли продажи экспортерами вкл. посредников = exporters_share(), K_lag, доля 29; после экспортеров;
    `/api/ruble/fx_sales_ratio`, в разделе publish `ruble`).
 7. `update_cbr_fx_ops.py` → `cbr_fx_ops.json` (факт ЦБ flikvid; прогноз БП — `forecast.bp_ops_forecast`; текущий месяц —
-   Urals/Brent/курс MTD; `FNB_INVEST`). 8. проверка NaN. 9. (`--publish`) `./publish.sh ruble`.
+   Urals/Brent/курс MTD; `FNB_INVEST` — с 08.12.2026 чистые вложения ФНБ за текущее полугодие из ngd_dashboard.json, как на НГД). 8. проверка NaN. 9. (`--publish`) `./publish.sh ruble`.
 Новый ОРФР ЦБ (~10-го числа) с 02.12.2026 забирает машина (`update_orfr.py --auto`); вручную — `update_orfr.py <файл>` → шаг 2.
 14.11.2026 пользователь сказал из «рублёвой» сессии «пока ничего не выкладывать» — `--publish` (бывш. `--deploy`) только по явной просьбе.
 
