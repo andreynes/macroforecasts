@@ -63,7 +63,7 @@ URL: https://bba2agi0c621jbhicgod.containers.yandexcloud.net/ . Общий за�
   (`_main_book()`, `af._analyst_file()`, `yf._cached_read_excel()`). Кеш книг по mtime на монтировании работает.
 - Изменение в бакете доходит до сайта за 1–4 мин; пока расходится, экземпляры контейнера отвечают по-разному.
 - Раздел `moex` (futoi_households.json, cny_volumes.json) с 17.11.2026 публикует ОБЛАЧНАЯ МАШИНА (таймер moex,
-  пн–пт 19:30 и вт–сб 08:10 МСК — фьючерсы за вчера, inflation/tools/run_moex_vm.sh); раздел `ruble` их не содержит, update_ruble_tab.sh считает их
+  юань — пн–пт 19:30; фьючерсы — сразу после закрытия дня: 00:20 ежедневно, сб–вс 19:20, запасной 08:10 ежедневно (с 08.12.2026), inflation/tools/run_moex_vm.sh); раздел `ruble` их не содержит, update_ruble_tab.sh считает их
   на Mac только локально. Откат раздела трогает только файлы, которые сейчас в нём.
 - С 20.11.2026 данных НЕТ ни в git, ни в образе (`.gitignore`, `.dockerignore`): `data/*.json` и 5 книг (macro_main_linked,
   analyst_forecasts, yield_forecast_data, «Денежный рынок – Ставки_исправлено_v2», «Условия кредитования ЦБ») — только бакет.
