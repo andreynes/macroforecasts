@@ -8,6 +8,9 @@
   - «Краткая ежемесячная информация об исполнении федерального бюджета» (млрд руб., накоплено с начала года, с 2011 г.;
     последний месяц бывает предварительным — «окт.26 **») — https://minfin.gov.ru/ru/statistics/fedbud/
   - то же по консолидированному бюджету РФ и государственных внебюджетных фондов — https://minfin.gov.ru/ru/statistics/conbud/
+  - пресс-релиз «Предварительная оценка исполнения федерального бюджета за январь-…» (minfin.gov.ru/ru/press-center) —
+    выходит на день-два раньше файла выше; доходы/НГД/ненефтегазовые доходы/расходы/дефицит за ещё не отчитанный полностью
+    месяц (11.12.2026): продлевает ряд федерального бюджета, как НГД из «Сведений…» ниже, пока файл не обновится;
   - номинальный ВВП по кварталам — Росстат, файл раздела «ВВП» (GDP_RAW; на машине ~/gdp/raw/rosstat_vvp_kvartal.xlsx);
   - планы/оценки и ВВП на плановые годы — budget_plans.json (ОНБНТП Минфина; обновлять вручную, см. _comment в файле).
 Годовой факт = накопленный итог за декабрь. Расходы по разделам Минфин публикует только по 2021 г. — на вкладке их нет.
@@ -47,6 +50,11 @@ FILES = {  # имя в BUDGET_DIR: (страница Минфина, регул�
 }
 MON = {"янв": 1, "фев": 2, "мар": 3, "апр": 4, "май": 5, "мая": 5, "июн": 6, "июл": 7, "авг": 8, "сен": 9, "окт": 10,
        "ноя": 11, "дек": 12}
+PRESS_FILE = os.path.join(BUDGET_DIR, "minfin_fb_press.json")
+PRESS_LIST_URL = MINFIN + "/ru/press-center/"
+PRESS_TITLE_RE = re.compile(r"предварительная оценка исполнения федерального бюджета за январь-(\w+) (\d{4}) года")
+NOM_MONTHS = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь",
+              "ноябрь", "декабрь"]
 
 # код строки в файле Минфина → ключ (коды нормализуются: без точки в конце)
 FB_CODES = {"1": "rev", "1.1": "og", "1.2": "nog", "1.2.1.1": "vat_dom", "1.2.1.2": "exc_dom", "1.2.1.3": "profit",
@@ -126,6 +134,81 @@ def extend_og(book, ngd):
         added.append(m)
         m = shift(m, 1)
     return added
+
+
+def _fetch_text(url):
+    return curl(url).decode("utf-8", "ignore")  # curl — см. ниже: сертификат Минфина, системный доверенный набор УЦ
+
+
+def find_press_release():
+    """(url, 'YYYY-MM') последнего пресс-релиза «Предварительная оценка исполнения федерального бюджета за январь-…»
+    на minfin.gov.ru/ru/press-center — или None, если на первой странице ленты такого не нашлось."""
+    html_ = _fetch_text(PRESS_LIST_URL)
+    best = None
+    for m in re.finditer(r'href="(/ru/press-center/\?id_4=[^"]+)"[^>]*>\s*([^<]{10,200})', html_):
+        href, title = m.group(1), re.sub(r"\s+", " ", m.group(2)).strip().lower()
+        mm = PRESS_TITLE_RE.search(title)
+        if mm and mm.group(1) in NOM_MONTHS:
+            period = f"{mm.group(2)}-{NOM_MONTHS.index(mm.group(1)) + 1:02d}"
+            if best is None or period > best[1]:
+                best = (MINFIN + href, period)
+    return best
+
+
+def read_press_release(url):
+    """{'rev', 'og', 'nog', 'exp', 'bal'} → млрд руб. накоплено с начала года — таблица в пресс-релизе Минфина
+    (та же «Предварительная оценка…»), доступна раньше официального xlsx."""
+    html_ = _fetch_text(url)
+    i, j = html_.find("<table"), html_.find("</table>")
+    if i < 0 or j < 0:
+        raise ValueError("в пресс-релизе не нашлась таблица")
+    cum = {}
+    for row in re.findall(r"<tr.*?</tr>", html_[i:j], re.S):
+        cells = re.findall(r"<td.*?</td>", row, re.S)
+        if len(cells) < 2:
+            continue
+        label = re.sub(r"&nbsp;", " ", re.sub(r"<[^>]+>", " ", cells[0]))
+        label = re.sub(r"\s+", " ", label).strip().lower()
+        val_txt = re.sub(r"&nbsp;", "", re.sub(r"<[^>]+>", " ", cells[1]))
+        vm = re.search(r"[-−]?\d[\d\s]*(?:[.,]\d+)?", val_txt)
+        val = float(vm.group(0).replace(" ", "").replace("−", "-").replace(",", ".")) if vm else None
+        if val is None:
+            continue
+        if label == "доходы":
+            cum.setdefault("rev", val)
+        elif "ненефтегазовые доходы" in label:
+            cum.setdefault("nog", val)
+        elif "нефтегазовые доходы" in label and "базовые" not in label:
+            cum.setdefault("og", val)
+        elif label.startswith("расходы"):
+            cum.setdefault("exp", val)
+        elif label.startswith("дефицит"):
+            cum.setdefault("bal", val)
+    miss = [k for k in ("rev", "og", "nog", "exp", "bal") if k not in cum]
+    if miss:
+        raise ValueError(f"в таблице пресс-релиза не нашлись {miss}")
+    return cum
+
+
+def extend_press(book, press):
+    """Продлить федеральный бюджет месяцем из пресс-релиза Минфина (доходы/ненефтегазовые доходы/расходы/дефицит) —
+    только если он новее последнего полностью отчитанного месяца и идёт сразу за концом ряда (пропуск месяца — не
+    продлеваем вслепую). НГД (og) из пресс-релиза не берём — extend_og даёт её точнее и обычно раньше. Если месяц уже
+    добавлен extend_og — дополняет его недостающие поля; иначе добавляет сам. Возвращает месяц или None."""
+    ms, cum = book["months"], book["cum"]
+    m = press["month"]
+    if m <= book["last_full"]:
+        return None
+    if m not in ms:
+        if m != shift(ms[-1], 1):
+            return None
+        ms.append(m)
+        for k in cum:
+            cum[k].append(None)
+    i = ms.index(m)
+    for k in ("rev", "nog", "exp", "bal"):
+        cum[k][i] = press["cum"][k]
+    return m
 
 
 def num(v):
@@ -396,6 +479,14 @@ def build():
     fb["last_full"], kb["last_full"] = fb["months"][-1], kb["months"][-1]
     ngd_path = os.path.join(BUDGET_DIR, "minfin_ngd.xlsx")
     og_added = extend_og(fb, read_ngd_book(ngd_path)) if os.path.exists(ngd_path) else []
+    press_url = None
+    if os.path.exists(PRESS_FILE):
+        try:
+            press = json.load(open(PRESS_FILE, encoding="utf-8"))
+            if extend_press(fb, press):
+                press_url = press["url"]
+        except Exception as e:
+            log(f"⚠ пресс-релиз Минфина: {e}")
 
     gq = gdp_quarters()
     gdp_year = {}
@@ -476,17 +567,22 @@ def build():
                     yoy = round((a / b - 1) * 100, 1)
             row = {"key": key, "label": label, "level": level, "values": vals, "pct_gdp": pct,
                    "ltm_yoy": yoy, "ltm_prev": prev}
-            # НГД уже известны за месяцы после полного исполнения — LTM по последний из них
+            # НГД (og) и доходы/расходы/дефицит (из пресс-релиза Минфина, extend_press) известны дальше последнего
+            # полностью отчитанного месяца — LTM по последний месяц, где есть данные именно по этому ряду
             lo = max((i for i, m in enumerate(ms) if cum.get(key) and cum[key][i] is not None), default=li)
-            if key == "og" and lo > li and ltm_at("og", lo) is not None:
+            if lo > li and ltm_at(key, lo) is not None:
                 j = ms.index(shift(ms[lo], -12)) if shift(ms[lo], -12) in ms else None
-                a, b = ltm_at("og", lo), (ltm_at("og", j) if j is not None else None)
+                a, b = ltm_at(key, lo), (ltm_at(key, j) if j is not None else None)
+                note = ("НГД из сведений Минфина о нефтегазовых доходах" if key == "og" else
+                        "предварительная оценка Минфина (пресс-релиз), официальный файл ещё не вышел")
                 row["ltm_ext"] = {"label": f"LTM {ltm_label(ms[lo])}", "month": ms[lo], "value": r1(a),
-                                  "yoy": round((a / b - 1) * 100, 1) if b else None}
+                                  "yoy": round((a / b - 1) * 100, 1) if b and key not in ("bal", "nog_bal") else None,
+                                  "note": note}
             rows.append(row)
         return {
             "months": ms, "last_month": last, "prelim_month": book["prelim"],
             "og_last_month": max((m for m, v in zip(ms, cum["og"]) if v is not None), default=last),
+            "press_last_month": max((m for m, v in zip(ms, cum["rev"]) if v is not None), default=last),
             "cum": {k: [r1(x) for x in v] for k, v in cum.items()},
             "monthly": {k: [r1(x) for x in v] for k, v in mon.items()},
             "roll12": rolling12(ms, mon, gdp4m, ["rev", "og", "nog", "exp", "bal", "nog_bal", "vat", "vat_dom", "vat_imp",
@@ -515,6 +611,7 @@ def build():
             "federal": MINFIN + FILES["minfin_fb_month.xlsx"][0],
             "consolidated": MINFIN + FILES["minfin_kb_month.xlsx"][0],
             "ngd": MINFIN + FILES["minfin_ngd.xlsx"][0],
+            "budget_press": press_url or PRESS_LIST_URL,
             "plans": plans["source"], "plans_url": plans.get("source_url"),
             "chtogu": "https://www.cbr.ru/statistics/macro_itm/svs/",
             "gdp": "Росстат, номинальный ВВП по кварталам; на плановые годы — базовый прогноз Минфина (ОНБНТП)",
@@ -530,8 +627,11 @@ def build():
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, OUT)
+    ngd_note = f", НГД — по {fed['og_last_month']}" if fed["og_last_month"] > fed["last_month"] else ""
+    press_note = f", пресс-релиз — по {fed['press_last_month']}" if fed["press_last_month"] > fed["last_month"] else ""
     log(f"Обновлено: {OUT} — федеральный по {fed['last_month']}"
-        f"{' (предв.)' if fed['prelim_month'] == fed['last_month'] else ''}, консолидированный по {con['last_month']}")
+        f"{' (предв.)' if fed['prelim_month'] == fed['last_month'] else ''}"
+        f"{ngd_note}{press_note}, консолидированный по {con['last_month']}")
 
 
 def ltm_label(m):
@@ -606,6 +706,23 @@ def fetch():
             for f in os.listdir(BUDGET_DIR):
                 if f.startswith("tmp") and f.endswith(".xlsx"):
                     os.remove(os.path.join(BUDGET_DIR, f))
+    try:
+        found = find_press_release()
+        if found is None:
+            log("minfin_fb_press: на первой странице пресс-центра релиза не нашлось")
+        else:
+            url, period = found
+            cum = read_press_release(url)
+            new = {"month": period, "cum": cum, "url": url}
+            old = json.load(open(PRESS_FILE, encoding="utf-8")) if os.path.exists(PRESS_FILE) else None
+            if old == new:
+                log(f"minfin_fb_press: без изменений (по {period})")
+            else:
+                json.dump(new, open(PRESS_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+                changed += 1
+                log(f"minfin_fb_press: обновлён — по {period} ← {url}")
+    except Exception as e:
+        log(f"⛔ minfin_fb_press: {e}")
     log(f"Файлов Минфина обновлено: {changed}")
 
 

@@ -250,8 +250,8 @@
           // сумма за 12 месяцев; % ВВП — к ВВП за 4 квартала; г/г — к тем же 12 месяцам год назад (сальдо — значение год назад)
           const v = pct ? r.pct_gdp.ltm : T(r.values.ltm);
           const sub = r.ltm_yoy != null ? sg(r.ltm_yoy) + '%' : (r.ltm_prev != null && !pct ? 'год назад ' + nf(T(r.ltm_prev)) : '');
-          // НГД уже известны дальше (Минфин публикует их раньше полного исполнения) — LTM по последний месяц
-          const ext = r.ltm_ext && !pct ? `<span class="sub" title="НГД из сведений Минфина о нефтегазовых доходах">${r.ltm_ext.label}: ${nf(T(r.ltm_ext.value))}`
+          // НГД и доходы/расходы/дефицит из пресс-релиза Минфина известны дальше полного исполнения — LTM по последний месяц
+          const ext = r.ltm_ext && !pct ? `<span class="sub" title="${r.ltm_ext.note}">${r.ltm_ext.label}: ${nf(T(r.ltm_ext.value))}`
             + (r.ltm_ext.yoy != null ? ` (${sg(r.ltm_ext.yoy)}%)` : '') + '</span>' : '';
           return `<td class="${cls(c, i)}${v < 0 ? ' neg' : ''}">${nf(v)}<span class="sub">${sub}</span>${ext}</td>`;
         }
@@ -395,7 +395,9 @@
     D = data;
     const F = D.federal, C = D.consolidated;
     $('bdAsOf').textContent = `Федеральный бюджет — по ${mfull(F.last_month)}${F.prelim_month === F.last_month ? ' (предварительно)' : ''}`
-      + (F.og_last_month > F.last_month ? `, НГД — по ${mfull(F.og_last_month)}` : '') + `, консолидированный — по ${mfull(C.last_month)}`;
+      + (F.og_last_month > F.last_month ? `, НГД — по ${mfull(F.og_last_month)}` : '')
+      + (F.press_last_month > F.last_month ? `, доходы/расходы/дефицит — по ${mfull(F.press_last_month)} (пресс-релиз Минфина)` : '')
+      + `, консолидированный — по ${mfull(C.last_month)}`;
     $('fedSub').textContent = 'Минфин: 2019–2025 — исполнение, LTM — сумма за последние 12 месяцев (г/г — к тем же месяцам год назад), затем оценка и план (ОНБНТП).';
     $('conSub').textContent = 'Минфин: консолидированный бюджет РФ и государственных внебюджетных фондов; в плане — только итоги, НГД — как в федеральном.';
     $('tblNotes').innerHTML = [
@@ -414,7 +416,10 @@
         + 'Строки разбивки, по которым у Минфина нет плана, свёрнуты — «разбивка ▸».',
       `НГД за месяцы, по которым ещё нет полного исполнения бюджета (сейчас — по ${mfull(F.og_last_month)}), — из <a href="${D.sources.ngd}" target="_blank" rel="noopener" class="text-light">сведений Минфина о нефтегазовых доходах</a> `
         + '(выходят в начале следующего месяца вместе с объявлением операций по бюджетному правилу): в таблице — LTM по этот месяц строкой под НГД, на графиках НГД — дальше остальных рядов.',
-    ].join('<br>');
+    ].concat(F.press_last_month > F.last_month ? [
+      `Доходы, ненефтегазовые доходы, расходы и дефицит за ${mfull(F.press_last_month)} — из <a href="${D.sources.budget_press}" target="_blank" rel="noopener" class="text-light">предварительной оценки Минфина</a> `
+        + '(пресс-релиз выходит на день-два раньше файла с полным исполнением): в таблице — LTM по этот месяц строкой под рядом, пока файл не обновится.',
+    ] : []).join('<br>');
     $('bdFoot').innerHTML = `Источники: <a href="${D.sources.federal}" target="_blank" rel="noopener" class="text-light">Минфин, исполнение федерального бюджета</a>; ` +
       `<a href="${D.sources.consolidated}" target="_blank" rel="noopener" class="text-light">консолидированного бюджета</a>; ${D.sources.plans}; ${D.sources.gdp}`
       + (D.chtogu ? `; ЧТОГУ — <a href="${D.sources.chtogu}" target="_blank" rel="noopener" class="text-light">Банк России, «Обзор банковской системы»</a> (остаток по ${mfull(D.chtogu.last_stock)}, операции по ${mfull(D.chtogu.last_ops)})` : '') + '.';

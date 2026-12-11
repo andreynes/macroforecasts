@@ -52,6 +52,8 @@ INPUTS = [
     ("budget", BUDGET_DIR, "minfin_fb_month.xlsx", "mac"),
     ("budget", BUDGET_DIR, "minfin_kb_month.xlsx", "mac"),
     ("budget", BUDGET_DIR, "minfin_ngd.xlsx", "mac"),
+    # пресс-релиз «Предварительная оценка исполнения...» (11.12.2026): продлевает федеральный ряд на день-два раньше файла
+    ("budget", BUDGET_DIR, "minfin_fb_press.json", "mac"),
 ]
 # папки — одним архивом (1160 файлов облигаций по одному слались бы ~40 мин); архив побайтно стабилен: без времени и владельцев
 DIRS = [("ruble", RUB_DIR, "Модель экспортеров/raw/bonds", "vm"),
