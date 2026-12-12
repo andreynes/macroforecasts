@@ -24,7 +24,7 @@
 <div class="row g-4">
   <div class="col-12 col-xl-6"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Денежная масса: г/г и 3м SAAR, %</h5>
-    <div class="small text-muted mb-2">Банк России; 3м SAAR — по сезонно сглаженному ряду ЦБ.</div>
+    <div class="small text-muted mb-2" id="moneyNote">Банк России; 3м SAAR — по сезонно сглаженному ряду ЦБ.</div>
     <div class="d-flex gap-1 flex-wrap mb-2 cr-btns" id="mBtns"></div>
     <div id="chMoney" class="chart"></div>
   </div></div></div>
@@ -193,11 +193,19 @@
 
     // деньги
     const M = D.money; let mk = 'M2';
+    const estLast = M.estimate_month && M.months[M.months.length - 1] === M.estimate_month;
+    if (estLast) {
+      $('moneyNote').textContent += ` Последний месяц (${mfull(M.estimate_month)}) — предварительная оценка ЦБ `
+        + '(«Денежные агрегаты — оценка»), не SA; заменится официальными данными сама, когда они выйдут.';
+    }
+    const estMarker = color => estLast ? { mode: 'lines+markers',
+      marker: { size: Array(M.months.length - 1 - from(M.months, '2023-01')).fill(0).concat([7]),
+                color: bgCard, line: { color, width: 2 } } } : {};
     const drawM = k => {
       mk = k; const s = M.series[k], i0 = from(M.months, '2023-01'), x = M.months.slice(i0).map(mlab);
       plot('chMoney', [
-        line('3м SAAR', x, s.saar3.slice(i0), 0, { line: { color: PAL[0], width: 2.5 } }),
-        line('г/г', x, s.yoy.slice(i0), 3, { line: { color: PAL[3], width: 1.5, dash: 'dash' } }),
+        line('3м SAAR', x, s.saar3.slice(i0), 0, Object.assign({ line: { color: PAL[0], width: 2.5 } }, estMarker(PAL[0]))),
+        line('г/г', x, s.yoy.slice(i0), 3, Object.assign({ line: { color: PAL[3], width: 1.5, dash: 'dash' } }, estMarker(PAL[3]))),
       ]);
       buttons('mBtns', Object.keys(M.series), mk, drawM);
     };
