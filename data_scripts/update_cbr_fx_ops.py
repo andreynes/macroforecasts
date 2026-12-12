@@ -187,8 +187,13 @@ def main():
 
     days_in = fact.groupby(fact.index.to_period("M").to_timestamp()).size().reindex(m.index)
     num = lambda s: [round(float(v), 2) for v in s]
+    # бюджетное правило приостанавливалось (Минфин не объявлял операции — «–» в файле Минфина вместо суммы):
+    # март–дек. 2022 (вне START) и март–апрель 2026 — проверяем по факту (не по прогнозу, там mf просто нет записи).
+    bp_suspended = [bool(not fc and mf.get((d.year, d.month), {}).get("fx") is None)
+                    for d, fc in zip(m.index, m["forecast"])]
     data = {"updated": date.today().isoformat(), "last_day": f"{days[-1]:%Y-%m-%d}",
             "months": [f"{d:%Y-%m-%d}" for d in m.index], "forecast": [bool(v) for v in m["forecast"]],
+            "bp_suspended": bp_suspended,
             "fnb_invest": FNB_INVEST,
             "sched_from": f"{first_sched_month:%Y-%m}",
             **{k: num(m[k]) for k in ["fact", "bp", "reg", "irr", "own", "other"]},

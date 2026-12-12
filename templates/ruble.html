@@ -52,6 +52,28 @@
   <div class="col-12">
     <div class="card glass shadow-soft">
       <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+          <div>
+            <h5 class="card-title mb-1">Изменение курса USD/RUB м/м и цена российской нефти (лаг 1,5 мес.)</h5>
+            <div class="small text-muted" id="fxOilNote">
+              Столбцы — то же % м/м, что в таблице выше. Линия (правая ось) — Urals по дням со сдвигом +45 дней (как на
+              графике «Экспорт товаров и цена нефти» ниже). Красным контуром — месяцы, когда бюджетное правило не
+              работало (Минфин не объявлял операции на валютном рынке).
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <label for="fxOilStartDate" class="small text-muted mb-0">Начало периода:</label>
+            <input type="date" id="fxOilStartDate" class="form-control form-control-sm" style="width:auto" value="2023-01-01">
+          </div>
+        </div>
+        <div id="chartFxOilChange" class="chart"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="card glass shadow-soft">
+      <div class="card-body">
         <h5 class="card-title mb-1">Баланс потоков ($ млрд) и курс (% м/м)</h5>
         <div class="small text-muted mb-2">
           Те же факторы, что в декомпозиции, но в млрд $ без коэффициентов регрессии — нетто-баланс потоков, а не прогноз
@@ -745,6 +767,65 @@
     };
     Plotly.react('chartRubOilExports', traces, layout, {displayModeBar:false, responsive:true});
   }
+
+  // Изменение USD/RUB м/м (как в таблице выше) и Urals с лагом 1,5 мес. (как в chartRubOilExports) — переиспользует
+  // уже загруженные fullData (ruble_fx.json), oilData (oil_exports.json) и cbrOpsData (cbr_fx_ops.json, bp_suspended)
+  const fxOilStartInput = document.getElementById('fxOilStartDate');
+  function renderFxOilChange(){
+    if (!fullData || !oilData) return;
+    const start = fxOilStartInput.value || '2023-01-01';
+    const susByYm = new Set(cbrOpsData ? cbrOpsData.months.filter((m, i) => cbrOpsData.bp_suspended[i]).map(m => m.slice(0, 7)) : []);
+    const months = [], pct = [], suspended = [];
+    for (let i = 1; i < fullData.dates.length; i++) {
+      const ym = fullData.dates[i].slice(0, 7), first = ym + '-01';
+      if (first < start) continue;
+      const prev = fullData.usd[i-1], v = fullData.usd[i];
+      if (!prev || !v) continue;
+      months.push(first);
+      pct.push((v / prev - 1) * 100);
+      suspended.push(susByYm.has(ym));
+    }
+    const mid = x => { const t = new Date(x + 'T00:00:00'); t.setDate(15); return t.toISOString().slice(0, 10); };
+    const CAP = 5, WHITE = [235,235,240], GREEN = [90,220,120], VIOLET = [190,120,255];
+    const mix = (a, b, t) => `rgb(${Math.round(a[0]+(b[0]-a[0])*t)},${Math.round(a[1]+(b[1]-a[1])*t)},${Math.round(a[2]+(b[2]-a[2])*t)})`;
+    const barColor = pct.map(v => mix(WHITE, v >= 0 ? GREEN : VIOLET, Math.min(Math.abs(v) / CAP, 1)));
+    const lineColor = suspended.map(s => s ? '#ff4d4d' : 'rgba(0,0,0,0)');
+    const lineWidth = suspended.map(s => s ? 3 : 0);
+    const monthsX = months.map(mid);
+    const oi = Math.max(oilData.oil_dates.findIndex(x => x >= start), 0);
+    const traces = [
+      {x: monthsX, y: pct, type:'bar', name:'USD/RUB, % м/м', marker:{color: barColor, line:{color: lineColor, width: lineWidth}},
+       xperiod:'M1', xperiodalignment:'middle', hovertemplate:'%{x|%m.%Y}: %{y:.1f}%<extra>USD/RUB м/м</extra>'},
+      {x: oilData.oil_dates.slice(oi), y: oilData.oil.slice(oi), type:'scatter', mode:'lines', name:'Urals по дням, сдвиг +45 дней',
+       yaxis:'y2', line:{width:1.8, color:'#ffb347'}, hovertemplate:'%{y:.1f} $/барр<extra>Urals +45 дн.</extra>'},
+    ];
+    if (oilData.fc_dates.length) {
+      traces.push({x: [oilData.oil_dates[oilData.oil_dates.length - 1], ...oilData.fc_dates],
+                   y: [oilData.oil[oilData.oil.length - 1], ...oilData.fc_oil], type:'scatter', mode:'lines', name:'Urals — прогноз (+45 дней)',
+                   yaxis:'y2', line:{width:2.2, color:'#ffb347', dash:'dot'}, hovertemplate:'%{y:.1f} $/барр (прогноз)<extra>Urals +45 дн.</extra>'});
+    }
+    if (suspended.some(Boolean)) {
+      traces.push({x: monthsX.filter((_, i) => suspended[i]), y: pct.filter((_, i) => suspended[i]), type:'scatter', mode:'markers',
+                   name:'Бюджетное правило не работало', marker:{symbol:'x', size:12, color:'#ff4d4d', line:{width:2}},
+                   hovertemplate:'%{x|%m.%Y}<extra>Нет операций Минфина</extra>'});
+    }
+    const pctAbs = Math.max(...pct.map(Math.abs), CAP) * 1.15;
+    const oilAll = oilData.oil.slice(oi).concat(oilData.fc_oil);
+    const layout = {
+      margin:{l:56,r:56,t:8,b:42},
+      paper_bgcolor:bgCard, plot_bgcolor:bgCard,
+      font:{family:'Montserrat, system-ui', color:'white'},
+      xaxis:{type:'date', gridcolor:grid, tickfont:{color:text80}},
+      yaxis:{hoverformat:'.1f', gridcolor:grid, tickfont:{color:text80}, title:'USD/RUB, % м/м', range:[-pctAbs, pctAbs], zerolinecolor:'#9a9a9a'},
+      yaxis2:{hoverformat:'.1f', overlaying:'y', side:'right', showgrid:false, tickfont:{color:text80}, title:'Urals, $/барр',
+              range:[0, Math.max(...oilAll.filter(v => v !== null)) * 1.12], zeroline:false},
+      legend:{orientation:'h', x:0.02, y:1.12, xanchor:'left', yanchor:'bottom'},
+      hovermode:'closest',
+    };
+    Plotly.react('chartFxOilChange', traces, layout, {displayModeBar:false, responsive:true});
+  }
+  fxOilStartInput.addEventListener('change', renderFxOilChange);
+
   async function drawRubOilExports(){
     oilData = await fetchJSON("{{ url_for('api_ruble_oil_exports') }}");
     const c = new Date(oilData.consensus_date + 'T00:00:00');
@@ -756,6 +837,7 @@
     oilStartInput.min = oilData.months[0];
     oilStartInput.addEventListener('change', renderRubOilExports);
     renderRubOilExports();
+    renderFxOilChange();
   }
 
   // Объём торгов юанем TOD + TOM (данные — data/cny_volumes.json, пишет update_cny_volumes.py)
@@ -861,6 +943,7 @@
     document.getElementById('cbrOpsFnb').textContent = (cbrOpsData.fnb_invest || []).map(x => String(x[2]).replace('.', ',')).join(', ');
     cbrOpsButtons.forEach(b => b.addEventListener('click', () => { cbrOpsUnit = b.dataset.unit; renderRubCbrOps(); }));
     renderRubCbrOps();
+    renderFxOilChange();
   }
 
   // Кнопка «PNG» у каждого графика: сохраняет график с заголовком карточки (как «Скачать PNG» на вкладке «Макропрогнозы»)
@@ -1086,6 +1169,7 @@
     if (mtdEl && fullData.mtd_to) mtdEl.textContent = ' (сейчас — по ' + fullData.mtd_to.split('-').reverse().join('.') + ')';
     render();
     renderTable();
+    renderFxOilChange();
   }
 
   startInput.addEventListener('change', render);
