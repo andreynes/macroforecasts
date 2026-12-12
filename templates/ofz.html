@@ -22,6 +22,21 @@
   <div class="col-12">
     <div class="card glass shadow-soft">
       <div class="card-body">
+        <h5 class="card-title mb-1">Вменённая траектория ключевой ставки</h5>
+        <div class="small text-muted mb-2" id="impliedKrNote">
+          Из свопов на ключевую ставку (IRS KEYRATE, Мосбиржа): ставка кусочно-постоянна и меняется только в даты
+          заседаний ЦБ — уже принятые решения берутся из истории ЦБ, ставки после будущих заседаний подбираются так,
+          чтобы справедливые ставки свопов совпали с рыночными котировками. Заседания 2028 г. и далее ЦБ ещё не
+          назначил — даты на графике предположены (типовые пятницы), на графике и в подписи обозначены «≈».
+        </div>
+        <div id="chartImpliedKr" class="chart"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="card glass shadow-soft">
+      <div class="card-body">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
           <h5 class="card-title mb-1">Ожидания по КС из ОФЗ vs факт</h5>
           <div class="btn-group btn-group-sm" role="group" id="ofzExpModeToggle">
@@ -220,6 +235,7 @@
 <script>
 (function(){
   const URL_HISTORY = "{{ url_for('api_ofz_history') }}";
+  const URL_IMPLIED_KR = "{{ url_for('api_ofz_implied_kr') }}";
   const URL_EXP_VS_FACT = "{{ url_for('api_ofz_expectations_vs_fact') }}";
   const URL_IRS_EXP_VS_FACT = "{{ url_for('api_irs_expectations_vs_fact') }}";
   const URL_MODEL1 = "{{ url_for('api_ofz_model1') }}";
@@ -285,6 +301,38 @@
   }
 
   startInput.addEventListener('change', render);
+
+  async function drawImpliedKr(){
+    const d = await fetchJSON(URL_IMPLIED_KR);
+    const toXY = (pts) => ({x: pts.map(p => p[0]), y: pts.map(p => p[1])});
+    const now = toXY(d.now);
+    const traces = [{
+      x: now.x, y: now.y, type:'scatter', mode:'lines', name: `Сейчас (${d.as_of})`,
+      line:{width:2.2, shape:'hv', color:'#ff72c0'},
+    }];
+    if (d.ago && d.ago_date) {
+      const ago = toXY(d.ago);
+      traces.push({
+        x: ago.x, y: ago.y, type:'scatter', mode:'lines', name: `Месяц назад (${d.ago_date})`,
+        line:{width:1.6, shape:'hv', color:'#eda100', dash:'dot'},
+      });
+    }
+    // с этой даты заседания ЦБ ещё не назначены — даты предположены (помечаются «≈» и в note, и здесь)
+    const approxFrom = d.now.find(p => !p[2]);
+    const layout = {
+      margin:{l:48,r:16,t:8,b:42},
+      paper_bgcolor:bgCard, plot_bgcolor:bgCard,
+      font:{family:'Montserrat, system-ui', color:'white'},
+      xaxis:{type:'date', gridcolor:grid, tickfont:{color:text80}},
+      yaxis:{gridcolor:grid, tickfont:{color:text80}, title:'%', rangemode:'tozero'},
+      legend:{orientation:'h', x:0.02, y:1.08, xanchor:'left', yanchor:'bottom'},
+      shapes: approxFrom ? [{type:'line', x0:approxFrom[0], x1:approxFrom[0], yref:'paper', y0:0, y1:1,
+        line:{color:text80, width:1, dash:'dot'}}] : [],
+      annotations: approxFrom ? [{x:approxFrom[0], yref:'paper', y:1, text:'заседания ≈', showarrow:false,
+        font:{color:text80, size:10}, yanchor:'bottom'}] : [],
+    };
+    Plotly.react('chartImpliedKr', traces, layout, {displayModeBar:false, responsive:true});
+  }
 
   const colorExpected = '#ff72c0';
   const colorFact = '#2f80ed';
@@ -462,6 +510,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     draw().catch(e => console.error(e));
+    drawImpliedKr().catch(e => console.error(e));
     drawExpectationsVsFact().catch(e => console.error(e));
     drawIrsExpectationsVsFact().catch(e => console.error(e));
     drawModelForecast(URL_MODEL1, 'chartModel1').catch(e => console.error(e));

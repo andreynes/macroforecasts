@@ -105,11 +105,15 @@ SECTIONS = {
     # 26.11.2026: вкладка «Потребактивность» — расчёт andreynes/consumer (машина ~/consumer, build.py)
     "consumer": {"files": {"data/consumer_activity.json": "data/consumer_activity.json"}, "pages": ["/consumer", "/api/consumer"]},
     "yield": {
-        "files": {f"excel/{n}": n for n in (
+        "files": {**{f"excel/{n}": n for n in (
             "yield_forecast_data.xlsx", "Денежный рынок – Ставки_исправлено_v2.xlsx", "Условия кредитования ЦБ.xlsx")},
+            # вменённая траектория КС из свопов (11.12.2026): data_scripts/implied_kr_build.py на Mac,
+            # котировки — вручную (LIQ_DIR/data/irs_keyrate.json, Andromeda/Эйлер), не наш файл, но раздел тот же
+            "data/implied_kr.json": "data/implied_kr.json"},
         "sheets": {"yield_forecast_data.xlsx": ["Ключевая ставка", "Ставка по депозитам", "Доходности КБД"],
                    "Условия кредитования ЦБ.xlsx": ["Условия кредитования"]},
-        "pages": ["/yield-forecast", "/ofz", "/api/yield/key_rate", "/api/ofz/model1"],
+        "optional": ["data/implied_kr.json"],
+        "pages": ["/yield-forecast", "/ofz", "/api/yield/key_rate", "/api/ofz/model1", "/api/ofz/implied_kr"],
     },
 }
 

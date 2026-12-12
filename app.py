@@ -493,6 +493,16 @@ def api_ofz_history():
     except Exception as e:
         return jsonify({"error": f"Не удалось построить историю доходности ОФЗ: {e}"}), 500
 
+IMPLIED_KR_DATA_FILE = "implied_kr.json"  # data_scripts/implied_kr_build.py (Mac), на сайт — publish.sh yield
+
+@app.route("/api/ofz/implied_kr")
+def api_ofz_implied_kr():
+    try:
+        with open(_data_file(IMPLIED_KR_DATA_FILE), encoding="utf-8") as f:
+            return app.response_class(f.read(), mimetype="application/json")
+    except FileNotFoundError:
+        return jsonify({"error": "Нет данных: python data_scripts/implied_kr_build.py"}), 404
+
 @app.route("/api/ofz/expectations_vs_fact")
 def api_ofz_expectations_vs_fact():
     try:
