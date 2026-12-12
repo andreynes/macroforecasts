@@ -788,14 +788,15 @@
     const mid = x => { const t = new Date(x + 'T00:00:00'); t.setDate(15); return t.toISOString().slice(0, 10); };
     const CAP = 5, WHITE = [235,235,240], GREEN = [90,220,120], VIOLET = [190,120,255];
     const mix = (a, b, t) => `rgb(${Math.round(a[0]+(b[0]-a[0])*t)},${Math.round(a[1]+(b[1]-a[1])*t)},${Math.round(a[2]+(b[2]-a[2])*t)})`;
-    const barColor = pct.map(v => mix(WHITE, v >= 0 ? GREEN : VIOLET, Math.min(Math.abs(v) / CAP, 1)));
+    const dotColor = pct.map(v => mix(WHITE, v >= 0 ? GREEN : VIOLET, Math.min(Math.abs(v) / CAP, 1)));
     const lineColor = suspended.map(s => s ? '#ff4d4d' : 'rgba(0,0,0,0)');
-    const lineWidth = suspended.map(s => s ? 3 : 0);
+    const lineWidth = suspended.map(s => s ? 3 : 1);
     const monthsX = months.map(mid);
     const oi = Math.max(oilData.oil_dates.findIndex(x => x >= start), 0);
     const traces = [
-      {x: monthsX, y: pct, type:'bar', name:'USD/RUB, % м/м', marker:{color: barColor, line:{color: lineColor, width: lineWidth}},
-       xperiod:'M1', xperiodalignment:'middle', hovertemplate:'%{x|%m.%Y}: %{y:.1f}%<extra>USD/RUB м/м</extra>'},
+      {x: monthsX, y: pct, type:'scatter', mode:'markers', name:'USD/RUB, % м/м',
+       marker:{color: dotColor, size: 9, line:{color: lineColor, width: lineWidth}},
+       hovertemplate:'%{x|%m.%Y}: %{y:.1f}%<extra>USD/RUB м/м</extra>'},
       {x: oilData.oil_dates.slice(oi), y: oilData.oil.slice(oi), type:'scatter', mode:'lines', name:'Urals по дням, сдвиг +45 дней',
        yaxis:'y2', line:{width:1.8, color:'#ffb347'}, hovertemplate:'%{y:.1f} $/барр<extra>Urals +45 дн.</extra>'},
     ];
