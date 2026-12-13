@@ -54,10 +54,11 @@
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
           <div>
-            <h5 class="card-title mb-1">Изменение курса USD/RUB, % м/м</h5>
+            <h5 class="card-title mb-1">Изменение курса USD/RUB м/м и цена российской нефти (лаг 1,5 мес.)</h5>
             <div class="small text-muted" id="fxOilNote">
-              Точки — то же % м/м, что в таблице выше. Красным контуром (и крестиком) — месяцы, когда бюджетное
-              правило не работало (Минфин не объявлял операции на валютном рынке).
+              Точки — то же % м/м, что в таблице выше. Оранжевые точки (правая ось) — Urals по дням со сдвигом +45 дней
+              (как на графике «Экспорт товаров и цена нефти» ниже). Красным контуром (и крестиком) — месяцы, когда
+              бюджетное правило не работало (Минфин не объявлял операции на валютном рынке).
             </div>
           </div>
           <div class="d-flex align-items-center gap-2">
@@ -767,11 +768,11 @@
     Plotly.react('chartRubOilExports', traces, layout, {displayModeBar:false, responsive:true});
   }
 
-  // Изменение USD/RUB м/м (как в таблице выше), дот-плот — переиспользует уже загруженные fullData (ruble_fx.json)
-  // и cbrOpsData (cbr_fx_ops.json, bp_suspended)
+  // Изменение USD/RUB м/м (как в таблице выше) и Urals с лагом 1,5 мес. (как в chartRubOilExports), всё дот-плотом —
+  // переиспользует уже загруженные fullData (ruble_fx.json), oilData (oil_exports.json) и cbrOpsData (bp_suspended)
   const fxOilStartInput = document.getElementById('fxOilStartDate');
   function renderFxOilChange(){
-    if (!fullData) return;
+    if (!fullData || !oilData) return;
     const start = fxOilStartInput.value || '2023-01-01';
     const susByYm = new Set(cbrOpsData ? cbrOpsData.months.filter((m, i) => cbrOpsData.bp_suspended[i]).map(m => m.slice(0, 7)) : []);
     const months = [], pct = [], suspended = [];
@@ -791,23 +792,34 @@
     const lineColor = suspended.map(s => s ? '#ff4d4d' : 'rgba(0,0,0,0)');
     const lineWidth = suspended.map(s => s ? 3 : 1);
     const monthsX = months.map(mid);
+    const oi = Math.max(oilData.oil_dates.findIndex(x => x >= start), 0);
     const traces = [
       {x: monthsX, y: pct, type:'scatter', mode:'markers', name:'USD/RUB, % м/м',
        marker:{color: dotColor, size: 9, line:{color: lineColor, width: lineWidth}},
        hovertemplate:'%{x|%m.%Y}: %{y:.1f}%<extra>USD/RUB м/м</extra>'},
+      {x: oilData.oil_dates.slice(oi), y: oilData.oil.slice(oi), type:'scatter', mode:'markers', name:'Urals, сдвиг +45 дней',
+       yaxis:'y2', marker:{size: 4, color:'#ffb347'}, hovertemplate:'%{y:.1f} $/барр<extra>Urals +45 дн.</extra>'},
     ];
+    if (oilData.fc_dates.length) {
+      traces.push({x: oilData.fc_dates, y: oilData.fc_oil, type:'scatter', mode:'markers', name:'Urals — прогноз (+45 дней)',
+                   yaxis:'y2', marker:{size: 7, color:bgCard, line:{color:'#ffb347', width:2}},
+                   hovertemplate:'%{y:.1f} $/барр (прогноз)<extra>Urals +45 дн.</extra>'});
+    }
     if (suspended.some(Boolean)) {
       traces.push({x: monthsX.filter((_, i) => suspended[i]), y: pct.filter((_, i) => suspended[i]), type:'scatter', mode:'markers',
                    name:'Бюджетное правило не работало', marker:{symbol:'x', size:12, color:'#ff4d4d', line:{width:2}},
                    hovertemplate:'%{x|%m.%Y}<extra>Нет операций Минфина</extra>'});
     }
     const pctAbs = Math.max(...pct.map(Math.abs), CAP) * 1.15;
+    const oilAll = oilData.oil.slice(oi).concat(oilData.fc_oil);
     const layout = {
-      margin:{l:56,r:16,t:8,b:42},
+      margin:{l:56,r:56,t:8,b:42},
       paper_bgcolor:bgCard, plot_bgcolor:bgCard,
       font:{family:'Montserrat, system-ui', color:'white'},
       xaxis:{type:'date', gridcolor:grid, tickfont:{color:text80}},
       yaxis:{hoverformat:'.1f', gridcolor:grid, tickfont:{color:text80}, title:'USD/RUB, % м/м', range:[-pctAbs, pctAbs], zerolinecolor:'#9a9a9a'},
+      yaxis2:{hoverformat:'.1f', overlaying:'y', side:'right', showgrid:false, tickfont:{color:text80}, title:'Urals, $/барр',
+              range:[0, Math.max(...oilAll.filter(v => v !== null)) * 1.12], zeroline:false},
       legend:{orientation:'h', x:0.02, y:1.12, xanchor:'left', yanchor:'bottom'},
       hovermode:'closest',
     };
