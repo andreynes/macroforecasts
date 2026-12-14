@@ -171,7 +171,7 @@
           <div class="ngd-assume">модель ${nf(h.F_non, 0)} − база ${nf(h.F_base, 0)}${h.d3 ? ` + НДД ${sg(h.d3, 0)}` : ""}</div>` :
           `<div class="ngd-row"><span>Ожидаемые доп. НГД ${h.month_gen || ""}</span><span class="ngd-num">${sg(h.exp)}</span></div>`}
           <div class="ngd-row"><span>Корректировка за ${h.prev_acc || "прошлый месяц"}</span><span class="ngd-num">${sg(h.corr)}</span></div>
-          <div class="ngd-assume">50% нашего пересмотра ${sg(h.revision_full, 0)}${h.corr_ndd ? ` + досчёт НДД ${sg(h.corr_ndd, 0)}` : ""}${h.scen && h.F_non_prev != null && h.b_prev != null ? `. Риск: превышение за ${h.prev_acc} ${sg(h.F_non_prev - h.b_prev, 0)} вместо ожидавшихся Минфином ${sg(h.anchor, 0)} → ${sg((h.exp + h.scen.corr + h.corr_ndd) / h.n, 1)} в день` : ""}</div>
+          <div class="ngd-assume">${h.corr_note ? h.corr_note + (h.corr_ndd ? ` + досчёт НДД ${sg(h.corr_ndd, 0)}` : "") : `50% нашего пересмотра ${sg(h.revision_full, 0)}${h.corr_ndd ? ` + досчёт НДД ${sg(h.corr_ndd, 0)}` : ""}${h.scen && h.F_non_prev != null && h.b_prev != null ? `. Риск: превышение за ${h.prev_acc} ${sg(h.F_non_prev - h.b_prev, 0)} вместо ожидавшихся Минфином ${sg(h.anchor, 0)} → ${sg((h.exp + h.scen.corr + h.corr_ndd) / h.n, 1)} в день` : ""}`}</div>
           <div class="ngd-row sum"><span>Минфин · ${sg(h.day, 2)} в день</span><span class="ngd-num">${sg(h.total)}</span></div>
           ${h.cbr ? `<div class="ngd-row"><span>ЦБ в день: регулярные ${sg(h.cbr.reg, 2)}, нерегулярные ${sg(h.cbr.irr, 2)}</span><span class="ngd-num">${sg(h.cbr.reg + h.cbr.irr, 2)}</span></div>
           <div class="ngd-assume">${cbrNext || `до ${h.cbr_end || "конца полугодия"}; новые объёмы ЦБ объявит в конце полугодия`}</div>
