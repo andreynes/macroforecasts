@@ -1105,7 +1105,9 @@ function initInflationPage() {
       items: CONTRIB_AVG3.bars, rowHeight: 15, labelWidth: 230, valueFmt: fmtPP,
     });
 
-    document.getElementById('wfLatestTitle').textContent = `Компоненты прироста ИПЦ — ${CONTRIB_LATEST_LABEL}`;
+    // 17.12.2026: НЕ CONTRIB_LATEST_LABEL — у водопада данные всегда за последний официальный бюллетень ЦБ (LATEST),
+    // а у CONTRIB_LATEST_LABEL может быть "оценка" за более поздний месяц (своя оценка по группам, см. CLAUDE.md инфляции)
+    document.getElementById('wfLatestTitle').textContent = `Компоненты прироста ИПЦ — ${MONTHS_SHORT[+LATEST.slice(5,7)-1]}. ${LATEST.slice(0,4)}`;
     WaterfallHBar(document.getElementById('chartWfLatest'), {
       segments: WATERFALL_LATEST.segments, rowHeight: 15, labelWidth: 300, valueFmt: fmtPP,
     });
