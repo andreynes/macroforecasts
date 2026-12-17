@@ -503,7 +503,7 @@
       survey('ИБК, п. (правая шкала)', ibk, '#fff', ' п.', { line: { color: '#fff', width: 2.5 } }),
       // дополнительные линии — выключены, включаются кликом по легенде
       line('ВВП, % г/г SA', x, yoy, 5, { visible: 'legendonly', mode: 'lines+markers', marker: { size: 4 },
-        line: { color: PAL[5], width: 2, dash: 'dash' }, hovertemplate: 'ВВП г/г SA: %{y:.1f}%<extra></extra>' }),
+        line: { color: PAL[5], width: 2 }, hovertemplate: 'ВВП г/г SA: %{y:.1f}%<extra></extra>' }),
       survey('Спрос: изменение (правая шкала)', dem, PAL[1], '', { visible: 'legendonly' }),
       survey('Выпуск: изменение (правая шкала)', out, PAL[2], '', { visible: 'legendonly' }),
     ], { yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%', range: pad(l1, h1) },
