@@ -237,7 +237,7 @@
     </div>
 
     <div class="section-title">Декомпозиция* роста цен на шоки спроса и предложения, % к предыдущему периоду SAAR</div>
-    <div class="section-note">Официальная декомпозиция Банка России (бюллетень «О чём говорят тренды», рис. 8) на 4 типа шоков: положительный/отрицательный шок спроса (P+ Q+ / P− Q−) и положительный/отрицательный шок предложения (P− Q+ / P+ Q−) — в терминах изменения цены (P) и количества (Q) одновременно. Поквартально с 2016 г., последние 1-2 периода (ещё не закрытый квартал) — помесячно. Линия — фактический ИПЦ SAAR за тот же период.</div>
+    <div class="section-note">Квартальные данные (ось — I/II/III/IV кв.), а не помесячные: официальная декомпозиция Банка России (бюллетень «О чём говорят тренды», рис. 8) на 4 типа шоков — положительный/отрицательный шок спроса (P+ Q+ / P− Q−) и положительный/отрицательный шок предложения (P− Q+ / P+ Q−), в терминах изменения цены (P) и количества (Q) одновременно. С 2016 г.; новый квартал появляется в бюллетене только после его окончания (следующее обновление — после выхода очередного выпуска). Линия — фактический ИПЦ SAAR за тот же период.</div>
     <div class="card">
       <div class="legend" id="legendDemandSupplyCbr"></div>
       <div class="chart-box" id="chartDemandSupplyCbr"></div>
@@ -374,6 +374,9 @@ function initInflationPage() {
   }
   function parseDate(s) { return new Date(s + 'T00:00:00'); }
   const MONTHS_SHORT = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+  // 17.12.2026: для DEMAND_SUPPLY_CBR (квартальные точки, дата = 1-й месяц квартала) — подпись кварталом,
+  // иначе "июл '26" читается как помесячная точка, хотя шаг между точками обычно 3 месяца
+  function quarterLabel(d) { return ['I', 'II', 'III', 'IV'][Math.floor(d.getMonth() / 3)] + ' кв. ' + d.getFullYear(); }
 
   // ---------- Линейный график (история SAAR по категориям) ----------
   function LineChart(containerEl, legendEl, opts) {
@@ -788,7 +791,7 @@ function initInflationPage() {
       const d = dates[idx];
       const x = M.left + slot * (idx + 0.5);
       const lbl = el('text', { x, y: H - 6, class: 'axis-label', 'text-anchor': 'middle' });
-      lbl.textContent = MONTHS_SHORT[d.getMonth()] + " '" + String(d.getFullYear()).slice(2);
+      lbl.textContent = opts.quarterly ? quarterLabel(d) : MONTHS_SHORT[d.getMonth()] + " '" + String(d.getFullYear()).slice(2);
       svg.appendChild(lbl);
     }
 
@@ -828,7 +831,7 @@ function initInflationPage() {
         if (opts.totalKey) {
           rows += `<div class="t-row"><span class="t-name">${opts.totalLabel || 'Итого'}</span><span class="t-val">${valueFmt(row[opts.totalKey])}</span></div>`;
         }
-        tooltip.innerHTML = `<div class="t-date">${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}</div>${rows}`;
+        tooltip.innerHTML = `<div class="t-date">${opts.quarterly ? quarterLabel(d) : MONTHS_SHORT[d.getMonth()] + ' ' + d.getFullYear()}</div>${rows}`;
         tooltip.classList.add('show');
         tooltip.style.left = (e.clientX - cRect.left) + 'px';
         tooltip.style.top = '0px';
@@ -1066,7 +1069,7 @@ function initInflationPage() {
     });
 
     DivergingStackChart(document.getElementById('chartDemandSupplyCbr'), document.getElementById('legendDemandSupplyCbr'), {
-      data: DEMAND_SUPPLY_CBR, xKey: 'date', height: 340, yMaxCap: 20,
+      data: DEMAND_SUPPLY_CBR, xKey: 'date', height: 340, yMaxCap: 20, quarterly: true,
       series: [
         { key: 'pos_demand', label: 'Полож. шок спроса (P+ Q+)', color: cvar('--series-food') },
         { key: 'neg_demand', label: 'Отриц. шок спроса (P− Q−)', color: '#eda9b3' },
