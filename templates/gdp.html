@@ -61,6 +61,12 @@
     <details class="gdp-more"><summary>Подробнее</summary><div class="gdp-note" id="ncMore"></div>
       <div class="table-responsive mt-2"><table class="table table-dark table-sm mb-0 gdp-heat" id="tbNcRmse"></table></div></details>
   </div></div></div>
+  <div class="col-12" id="ibkGdpCol"><div class="card glass shadow-soft"><div class="card-body">
+    <h5 class="card-title mb-1">ИБК Банка России и ВВП, % кв/кв SAAR, по кварталам</h5>
+    <div class="small text-muted mb-2" id="ibkGdpSub"></div>
+    <div id="chIbkGdp" class="chart"></div>
+    <div class="gdp-note mt-2" id="ibkGdpNote"></div>
+  </div></div></div>
   <div class="col-xl-6" id="bpCol"><div class="card glass shadow-soft h-100"><div class="card-body">
     <h5 class="card-title mb-1">Выпуск по базовым видам деятельности и его составляющие, % г/г</h5>
     <div class="small text-muted mb-2" id="bpSub"></div>
@@ -458,6 +464,54 @@
       `ряды — в нынешней редакции Росстата (исторических выпусков нет), поэтому ошибки на истории немного оптимистичны. Ковидные кварталы (${S.excl.map(qroman).join(', ')}) не используются.`;
   }
 
+  // ИБК ЦБ (среднее месяцев квартала, SA) против ВВП % кв/кв SAAR (уровни SA вкладки: Росстат + оценка x13)
+  const IBK_GDP_FROM = '2021 Q1';
+  function ibkGdpChart(D) {
+    const P = D.potential, c = D.cbr;
+    if (!P || !c) { $('ibkGdpCol').hidden = true; return; }
+    const qOfM = m => `${m.slice(0, 4)} Q${Math.floor((+m.slice(5, 7) - 1) / 3) + 1}`;
+    const ib = {};
+    c.months.forEach((m, i) => { const v = c['ИБК'][i]; if (v == null) return; const q = qOfM(m); (ib[q] = ib[q] || []).push(v); });
+    const first = [qOfM(c.months[0]), IBK_GDP_FROM].sort().at(-1);  // ковидный 2020 г. сплющил бы шкалы
+    const rows = P.rows.filter(r => r.kind !== 'forecast');
+    const gq = {};
+    rows.forEach((r, i) => { if (i > 0 && r.gdp != null && rows[i - 1].gdp != null)
+      gq[r.q] = { v: (Math.pow(r.gdp / rows[i - 1].gdp, 4) - 1) * 100, est: r.kind === 'estimate' }; });
+    const qs = [...new Set([...Object.keys(gq), ...Object.keys(ib)])].filter(q => q >= first).sort();
+    const x = qs.map(qlab);
+    const ibk = qs.map(q => ib[q] ? ib[q].reduce((a, b) => a + b, 0) / ib[q].length : null);
+    const part = qs.map(q => ib[q] && ib[q].length < 3);
+    const gdp = qs.map(q => gq[q] ? gq[q].v : null);
+    // общий ноль у двух осей
+    const ext = a => { const v = a.filter(z => z != null); return [Math.min(0, ...v), Math.max(0, ...v)]; };
+    let [l1, h1] = ext(gdp), [l2, h2] = ext(ibk);
+    const z = Math.max(-l1 / (h1 - l1), -l2 / (h2 - l2));
+    l1 = Math.min(l1, -z * h1 / (1 - z)); l2 = Math.min(l2, -z * h2 / (1 - z));
+    const pad = (l, h) => [l - (h - l) * 0.05, h + (h - l) * 0.05];
+    plot('chIbkGdp', [
+      { type: 'bar', name: 'ВВП, % кв/кв SAAR', x, y: gdp, customdata: qs.map(q => gq[q] && gq[q].est ? ' (оценка)' : ''),
+        marker: { color: qs.map(q => !gq[q] ? 'rgba(0,0,0,0)' : gq[q].est ? EST : (gq[q].v >= 0 ? PAL[0] : '#ef5350')) },
+        hovertemplate: 'ВВП: %{y:.1f}%%{customdata}<extra></extra>' },
+      line('ИБК, п. (правая шкала)', x, ibk, 0, { yaxis: 'y2', mode: 'lines+markers', line: { color: '#fff', width: 2.5 },
+        marker: { size: qs.map((q, i) => part[i] ? 9 : 5), color: qs.map((q, i) => part[i] ? bgCard : '#fff'), line: { color: '#fff', width: 2 } },
+        customdata: qs.map((q, i) => part[i] ? ` (${ib[q].length} мес.)` : ''), hovertemplate: 'ИБК: %{y:.1f} п.%{customdata}<extra></extra>' }),
+    ], { yaxis: { gridcolor: grid, tickfont: { color: text80 }, zerolinecolor: text80, ticksuffix: '%', range: pad(l1, h1) },
+         yaxis2: { overlaying: 'y', side: 'right', showgrid: false, zeroline: false, tickfont: { color: text80 }, range: pad(l2, h2) },
+         margin: { l: 48, r: 44, t: 10, b: 36 }, bargap: 0.25 });
+    const both = qs.map((q, i) => [gdp[i], ibk[i], part[i]]).filter(([a, b, p]) => a != null && b != null && !p);
+    const corr = (pairs) => { const n = pairs.length, ma = pairs.reduce((s, p) => s + p[0], 0) / n, mb = pairs.reduce((s, p) => s + p[1], 0) / n;
+      let sab = 0, saa = 0, sbb = 0; pairs.forEach(([a, b]) => { sab += (a - ma) * (b - mb); saa += (a - ma) ** 2; sbb += (b - mb) ** 2; });
+      return sab / Math.sqrt(saa * sbb); };
+    const qsBoth = qs.filter((q, i) => gdp[i] != null && ibk[i] != null && !part[i]);
+    const lastIb = qs.filter((q, i) => ibk[i] != null).at(-1), li = qs.indexOf(lastIb);
+    $('ibkGdpSub').textContent = `Столбцы — ВВП с исключением сезонности, % кв/кв в годовом выражении (левая шкала); линия — ИБК Банка России, ` +
+      `среднее за месяцы квартала (правая шкала). Корреляция ${qlab(qsBoth[0])} – ${qlab(qsBoth.at(-1))}: ${nf(corr(both), 2)}.`;
+    $('ibkGdpNote').innerHTML = `${part[li] ? `ИБК за ${qroman(lastIb)} — по ${ib[lastIb].length} мес. (полый маркер), ${nf(ibk[li])} п. ` : ''}` +
+      `<details class="gdp-more"><summary>Подробнее</summary><div>ВВП SAAR = ((Y<sub>t</sub> / Y<sub>t−1</sub>)<sup>4</sup> − 1)·100, Y — ВВП в ценах 2021 г. с исключением ` +
+      `сезонности: Росстат, последний квартал без SA Росстата — оценка x13 (жёлтый столбец), как в графике «ВВП: % г/г и % кв/кв SAAR». ` +
+      `ИБК — мониторинг предприятий Банка России, сезонно сглаженный, по месяцу опроса; квартал — среднее месяцев. Корреляция — по полным кварталам. С 2021 г.: в 2020 г. провал ВВП (−27% SAAR) и ИБК (−55 п.) сжал бы остальные кварталы.</div></details>`;
+  }
+
   function nowcastChart(D) {
     if (D.nowcast_system && D.nowcast_system.pending && D.nowcast_system.pending.length) return nowcastSystem(D.nowcast_system);
     const N = D.nowcast;
@@ -501,6 +555,7 @@
     }
     potChart(D);
     nowcastChart(D);
+    ibkGdpChart(D);
     table('tbVds', D.vds.quarters.map(qlab), D.vds.rows, 6);
     baseParts(D.base_parts);
     vdsContrib(D.vds.contrib);
