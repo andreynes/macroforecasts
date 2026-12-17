@@ -182,6 +182,8 @@ def main() -> None:
         "gdp_q": {f"{q.year}Q{q.quarter}": round(float(v), 3) for q, v in gdp_known[gdp_known.index.year >= gp_b["q0"].year - 1].items()},
         "gdp_growth": {str(y): num(100 * (yavg(y) / yavg(y - 1) - 1), 4) for y in sim_years if y <= lvl.index.max().year},
         "gap0": num(gp_b["gap0"], 4), "q0": f"{gp_b['q0'].year}Q{gp_b['q0'].quarter}", "g_pot": num(last_inp["g_pot"], 1),
+        # потенциал вкладки «ВВП»: 100·ln(P_q / P_q0); поле «потенциальный рост» в браузере сдвигает его на (g − g_pot)
+        "pot_log": {f"{q.year}Q{q.quarter}": round(float(v), 4) for q, v in gp_b["pot_log"].items()},
         "rbar_lr": num(last_inp["rbar_lr"]), "i0": num(R["kr"].iloc[-1]),
         "start": (R["kr"].index.max() + pd.Timedelta(days=1)).strftime("%Y-%m-%d"), "end": end_day.strftime("%Y-%m-%d"),
         "meetings": [{"date": r["date"].strftime("%Y-%m-%d"), "eff": r["eff"].strftime("%Y-%m-%d"), "rho": round(float(r["rho"]), 5),
@@ -197,6 +199,9 @@ def main() -> None:
     _pq = _mix.groupby(_mix.index.asfreq("Q")).mean()
     for r in om.itertuples():
         assert abs(_pq[pd.Period(r.date, "Q") + 3] - r.pi_e) < 1e-6, ("πᵉ", r.date)
+        _k = pd.Period(r.date, "Q")  # разрыв так, как его считает браузер (при уровне ВВП правила)
+        _g = gp_b["gap0"] + 100 * np.log(lvl[_k] / lvl[gp_b["q0"]]) - gp_b["pot_log"][_k]
+        assert abs(_g - r.gap) < 1e-6, ("разрыв", r.date)
 
     # ---- шаг 1: калибровка по прогнозам ЦБ
     vintages = []
@@ -251,20 +256,22 @@ def main() -> None:
 
     # ---- ВВП: рост г/г и разрыв выпуска (факт — оценка в реальном времени, прогноз — путь, который идёт в правило)
     gdp_act = load_gdp_sa()
-    gap_hist = bt.cbr_gap_series(gdp_act)  # оценка ЦБ (ОНДКП-2026) + продление по факту
     end_q = o.index.max().asfreq("Q")
     gp = cal.our_gdp_path(gdp_act, fc["gdp_growth"], last_inp["g_pot"], pd.Timestamp(dt.date.today()),
                           end_q.asfreq("M", "e"))  # тот же путь, что идёт в правило
+    gap_hist = gp["tab"]["gap"]  # разрыв вкладки «ВВП» (с 17.12.2026; раньше — оценка ЦБ из ОНДКП + продление)
     level = gp["level"]
     yoy = 100 * (level / level.shift(4) - 1)
     qs = pd.period_range(GDP_SHOW_FROM, end_q, freq="Q")
-    is_fc = [q > gdp_act.index.max() for q in qs]
+    is_fc = [q > gp["q0"] for q in qs]
     growth = {p.year: g for p, g in fc["gdp_growth"].items()}
     gdp = {"q": [f"{q.year} Q{q.quarter}" for q in qs], "x": [q.start_time.strftime("%Y-%m-%d") for q in qs],
            "yoy": nums(yoy.reindex(qs)), "is_fc": is_fc,
            "gap": [num(gp["gap_q"].get(q) if f else gap_hist.get(q)) for q, f in zip(qs, is_fc)],
            "last_actual": f"{gdp_act.index.max().year} Q{gdp_act.index.max().quarter}",
-           "g_pot": num(last_inp["g_pot"], 1), "cbr_gap_until": "2025 Q2", "ext_pot": bt.GAP_EXT_POT_GROWTH,
+           "g_pot": num(last_inp["g_pot"], 1), "gap_q0": f"{gp['q0'].year} Q{gp['q0'].quarter}",
+           "gap_src": {"generated": gp["tab"]["generated"], "lambda": gp["tab"]["method"].get("lambda"),
+                       "shocks": gp["tab"]["method"].get("shocks") or []},
            "prelim": {k.replace("Q", " Q"): v for k, v in GDP_YOY_PRELIM.items()},
            "manual": {k.replace("Q", " Q"): v for k, v in GDP_YOY_FORECAST.items()},
            "growth_fc": {str(k): num(v, 1) for k, v in growth.items() if k >= gdp_act.index.max().year},

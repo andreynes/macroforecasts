@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 from backtest_realtime import GDP_PUBLISH_LAG_DAYS, cbr_headline_path, cbr_mix_path, last_known_month, realtime_gap
-from taylor_rule import (GDP_YOY_FORECAST, OUT, RAW, TARGET, W_CORE, extend_gdp, key_rate_daily, load_core_m, load_cpi_m, load_forecast, load_gdp_sa,
+from taylor_rule import (GDP_YOY_FORECAST, OUT, RAW, TARGET, W_CORE, extend_gdp, key_rate_daily, load_core_m, load_cpi_m, load_forecast, load_gdp_sa, load_gdp_tab,
                          monthly_inflation, neutral_nominal)
 
 MEASURE = "mix"  # инфляция правила: 0,75·БИПЦ + 0,25·ИПЦ, как в КПМ ДДКП
@@ -156,10 +156,14 @@ def our_gdp_path(gdp: pd.Series, growth: pd.Series, g_pot: float, d: pd.Timestam
     """Наш прогноз ВВП и разрыва выпуска, согласованные между собой.
 
     Уровень ВВП (SA) продлевается так, чтобы среднегодовой рост совпал с нашим годовым прогнозом (extend_gdp).
-    Разрыв: известный на дату d (односторонний HP), далее меняется на рост уровня минус потенциальный рост:
-    ŷ_q = ŷ_0 + 100·ln(L_q / L_0) − g_pot·(q − q_0)/4. Помесячно — линейно между серединами кварталов."""
-    # на дату расчёта нашего прогноза учитываем все уже известные кварталы, включая предварительные оценки
-    gap0, q0 = realtime_gap(gdp, max(d, gdp.index.max().end_time + pd.Timedelta(days=GDP_PUBLISH_LAG_DAYS)))
+    Разрыв и потенциал — с вкладки «ВВП» (load_gdp_tab, с 17.12.2026): ŷ_0 — её разрыв в последнем квартале
+    с оценкой (q_0), далее ŷ_q = ŷ_0 + 100·ln(L_q / L_0) − 100·ln(P_q / P_0), P — её потенциал; за концом её
+    потенциала — рост g_pot. При нашем уровне ВВП, равном уровню вкладки, ŷ совпадает с разрывом вкладки.
+    Помесячно — линейно между серединами кварталов."""
+    tab = load_gdp_tab()
+    q0 = min(tab["q_last"], gdp.index.max())
+    gap0 = float(tab["gap"][q0])
+    pot = tab["pot"]
     lvl = gdp.copy()
     for q, g in sorted(GDP_YOY_FORECAST.items()):  # наши ручные допущения по кварталам
         q = pd.Period(q, "Q")
@@ -167,11 +171,13 @@ def our_gdp_path(gdp: pd.Series, growth: pd.Series, g_pot: float, d: pd.Timestam
             lvl.loc[q] = lvl[q - 4] * (1 + g / 100)
     level = extend_gdp(lvl.sort_index(), growth, until.year)
     qs = pd.period_range(q0, until.asfreq("Q"), freq="Q")
-    gap_q = pd.Series([gap0 + 100 * np.log(level[q] / level[q0]) - g_pot * (q - q0).n / 4 for q in qs], index=qs)
+    pot_log = pd.Series({q: 100 * np.log(pot[q] / pot[q0]) if q in pot.index else
+                         100 * np.log(pot.iloc[-1] / pot[q0]) + g_pot * (q - pot.index.max()).n / 4 for q in qs})
+    gap_q = pd.Series([gap0 + 100 * np.log(level[q] / level[q0]) - pot_log[q] for q in qs], index=qs)
     months = pd.period_range(q0.asfreq("M", "e"), until, freq="M")
     centers = [(q.asfreq("M", "s") + 1).ordinal for q in qs]
     gap_m = pd.Series(np.interp([m.ordinal for m in months], centers, gap_q.values), index=months)
-    return {"gap_q": gap_q, "gap_m": gap_m, "level": level, "gap0": gap0, "q0": q0}
+    return {"gap_q": gap_q, "gap_m": gap_m, "level": level, "gap0": gap0, "q0": q0, "pot_log": pot_log, "tab": tab}
 
 
 def our_forecast_rule(last: dict, last_cal: dict, gdp: pd.Series, kr: pd.Series, measure: str,

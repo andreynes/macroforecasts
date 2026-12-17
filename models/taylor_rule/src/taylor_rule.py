@@ -130,7 +130,35 @@ def load_emiss_cpi(series: str) -> pd.Series:
 
 
 def load_core_m() -> pd.Series:
-    return load_emiss_cpi("Базовый индекс").rename("core_yoy")
+    """БИПЦ г/г: ЕМИСС, продлённая месяцами из пресс-релизов Росстата (data/raw/core_rosstat_releases.csv)."""
+    s = load_emiss_cpi("Базовый индекс")
+    rel_path = RAW / "core_rosstat_releases.csv"
+    if rel_path.exists():
+        r = pd.read_csv(rel_path, dtype={"month": str})
+        s = s.combine_first(pd.Series(r["core_yoy"].values, index=pd.PeriodIndex(r["month"], freq="M")))
+    return s.sort_index().rename("core_yoy")
+
+
+GDP_TAB_JSON = SITE_ROOT / "data" / "gdp_activity.json"  # вкладка «ВВП» (проект ~/Desktop/Совкомбанк/ВВП, potential.py)
+
+
+def load_gdp_tab() -> dict:
+    """Разрыв выпуска и потенциал с вкладки «ВВП»: HP по log ВВП SA с шоками потенциала, ряд продлён прогнозом.
+    Возвращает gap — разрыв в кварталах факта/оценки, % потенциала; pot — потенциал (трлн руб., ц. 2021) на всех
+    кварталах, включая прогнозные; q_last — последний квартал с разрывом; generated — дата расчёта вкладки."""
+    import json
+    if not GDP_TAB_JSON.exists():
+        raise SystemExit(f"нет {GDP_TAB_JSON}: заберите вкладку «ВВП» из бакета — ./publish.sh gdp --pull")
+    d = json.loads(GDP_TAB_JSON.read_text(encoding="utf-8"))
+    p = d.get("potential")
+    if not p:
+        raise SystemExit(f"в {GDP_TAB_JSON.name} нет блока potential (старая версия вкладки «ВВП»)")
+    q = lambda s: pd.Period(s.replace(" ", ""), "Q")
+    rows = p["rows"]
+    gap = pd.Series({q(r["q"]): r["gap"] for r in rows if r["gap"] is not None}, dtype=float).sort_index()
+    pot = pd.Series({q(r["q"]): r["potential"] for r in rows}, dtype=float).sort_index()
+    return {"gap": gap, "pot": pot, "q_last": gap.index.max(), "generated": d.get("generated"),
+            "method": p.get("method", {})}
 
 
 def _rosstat_quarterly_sheet(xl: pd.ExcelFile, *title_parts: str) -> pd.Series:

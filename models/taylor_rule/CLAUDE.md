@@ -10,5 +10,13 @@ Python: `/Users/andrejkrylov/anaconda3/bin/python3`.
   перезапускать export_site.py (однажды забыли — на сайте висел старый прогноз СКБ).
 - Ручные допущения в `src/taylor_rule.py`: `EXTRA_DEC_FORECASTS`, `GDP_YOY_PRELIM`, `GDP_YOY_FORECAST`, `NEUTRAL_NOMINAL`.
 - Вход вне `data/raw`: `data/ИПЦ и БИПЦ.xls(x)` (ЕМИСС; `.xls` режется на 256 столбцах — нужен `.xlsx`).
+- С 17.12.2026 БИПЦ г/г после конца ЕМИСС — из пресс-релизов Росстата «Об индексе потребительских цен в …»:
+  `download_core_rosstat` → `data/raw/core_rosstat_releases.csv` (3-е число строки «Базовый индекс потребительских цен» = г/г;
+  сверено с ЕМИСС за 07–09.2026). Поиск релиза и PDF — `rosstat_monthly.py` проекта «Инфляция» (`INFL_DIR`, иначе
+  ~/Desktop/Совкомбанк/Инфляция, иначе ~/inflation на машине). Сбой — предупреждение, остаётся прежний CSV.
+- С 17.12.2026 разрыв выпуска в прогнозе СКБ (правило, конструктор, график ВВП) — с вкладки «ВВП»: `load_gdp_tab()` читает
+  `../../data/gdp_activity.json` (блок potential; на Mac свежий — `./publish.sh gdp --pull`, машина забирает в site_jobs.sh).
+  ŷ = ŷ₀(вкладка, последний квартал с оценкой) + 100·ln(L/L₀) − 100·ln(P/P₀). Бэктест и калибровка по прогнозам ЦБ —
+  по-прежнему разрыв ЦБ (`cbr_output_gap.csv`): там важно, что ЦБ знал на дату решения.
 - При новых «Основных направлениях ДКП» — `PDF_URL`/`PAGE`/`FIRST_Q` в `src/extract_cbr_gap.py`.
 - Папка `models/` исключена из Docker-образа (`.dockerignore`) — на сайт идёт только JSON.

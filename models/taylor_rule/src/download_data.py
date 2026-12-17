@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import os
 import subprocess
 from pathlib import Path
 
@@ -229,6 +230,54 @@ def parse_forecast_line(lines: list[str], label: str) -> dict:
     return out
 
 
+# проект «Инфляция» (там rosstat_monthly.py: поиск и чтение релизов Росстата): INFL_DIR, иначе Mac, иначе машина
+ИНФЛЯЦИЯ_DIR = next((Path(p).expanduser() for p in (os.environ.get("INFL_DIR"), "~/Desktop/Совкомбанк/Инфляция", "~/inflation")
+                     if p and (Path(p).expanduser() / "rosstat_monthly.py").exists()), None)
+CORE_RELEASES_FROM = (2026, 7)  # с этого месяца в кэше rosstat_monthly есть ссылки на релизы; раньше — ЕМИСС
+
+
+def _core_yoy_from_release(text: str) -> float | None:
+    """Строка «Базовый индекс потребительских цен» месячного релиза Росстата: 8 индексов (база 100) —
+    к пред. месяцу / к декабрю / к тому же месяцу прошлого года / ... — берём третий (г/г)."""
+    import re
+    flat = re.sub(r"\s+", " ", text)
+    m = re.search(r"[Бб]азовый индекс потребительских цен((?:\s+\d{2,3},\d+){3})", flat)
+    return round(float(m.group(1).split()[2].replace(",", ".")) - 100, 2) if m else None
+
+
+def download_core_rosstat(path: Path) -> pd.DataFrame:
+    """Базовый ИПЦ г/г из месячных пресс-релизов Росстата «Об индексе потребительских цен в ...» (продлевает ЕМИСС).
+    Уже скачанные месяцы не перезапрашиваются; ещё не вышедший релиз просто пропускается."""
+    import sys
+    if ИНФЛЯЦИЯ_DIR is None:
+        raise RuntimeError("не найден проект «Инфляция» с rosstat_monthly.py (переменная INFL_DIR)")
+    sys.path.insert(0, str(ИНФЛЯЦИЯ_DIR))
+    import rosstat_monthly as rm
+
+    old = pd.read_csv(path, dtype={"month": str}) if path.exists() else pd.DataFrame(columns=["month", "core_yoy", "url"])
+    done = set(old["month"])
+    rows = []
+    last = (pd.Period(dt.date.today(), "M") - 1)
+    for p in pd.period_range(pd.Period(year=CORE_RELEASES_FROM[0], month=CORE_RELEASES_FROM[1], freq="M"), last):
+        key = f"{p.year}-{p.month:02d}"
+        if key in done:
+            continue
+        if key not in rm._cache_load():
+            rm.fetch_monthly_nsa(p.year, p.month)  # ищет релиз в анонсах и пишет ссылку в кэш
+        hit = rm._cache_load().get(key)
+        if not hit:
+            continue
+        text = rm._release_text(rm._http_get_bytes(hit["url"]))
+        v = _core_yoy_from_release(text) if rm._release_month(text) == (p.year, p.month) else None
+        if v is None:
+            print(f"  ⚠ Базовый ИПЦ за {key} не распознан в {hit['url']}")
+            continue
+        rows.append({"month": key, "core_yoy": v, "url": hit["url"]})
+    out = (pd.concat([old, pd.DataFrame(rows)], ignore_index=True) if rows else old).sort_values("month")
+    out.to_csv(path, index=False)
+    return out
+
+
 def main() -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     today = dt.date.today().strftime("%d.%m.%Y")
@@ -240,6 +289,15 @@ def main() -> None:
     infl = download_inflation(today)
     infl.to_csv(RAW / "inflation_monthly.csv", index=False)
     print(f"Инфляция: {infl['month'].min()} — {infl['month'].max()}")
+
+    try:
+        core = download_core_rosstat(RAW / "core_rosstat_releases.csv")
+    except Exception as e:  # релизы — продление ЕМИСС; сбой не должен останавливать остальное (останется прежний файл)
+        print(f"  ⚠ Базовый ИПЦ из релизов Росстата не обновлён: {e!r}")
+        core = pd.DataFrame()
+    if len(core):
+        print(f"Базовый ИПЦ (релизы Росстата): {core['month'].min()} — {core['month'].max()}, "
+              f"последний {core['core_yoy'].iloc[-1]:.2f}% г/г")
 
     download_gdp(RAW / "gdp_quarterly.xlsx")
 

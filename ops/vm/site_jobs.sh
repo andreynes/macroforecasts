@@ -71,8 +71,9 @@ cbr_models)
   # прогноз «Макропрогнозов» — из бакета (его публикует Mac); код модели — из git, её data/raw в git тоже есть:
   # после расчёта возвращаем их к версии из git, чтобы git pull на машине не упирался в локальные правки
   # таймер — каждый час: считаем раз в день и сразу после новой публикации «Макропрогнозов» с Mac
-  ./publish.sh cbr_models --pull --extra excel/macro_main_linked.xlsx=macro_main_linked.xlsx || exit 1
-  key="$(TZ=Europe/Moscow date +%F) $(sha256sum macro_main_linked.xlsx | cut -c1-16)"
+  ./publish.sh cbr_models --pull --extra excel/macro_main_linked.xlsx=macro_main_linked.xlsx \
+    --extra data/gdp_activity.json=data/gdp_activity.json || exit 1  # разрыв выпуска — с вкладки «ВВП»
+  key="$(TZ=Europe/Moscow date +%F) $(cat macro_main_linked.xlsx data/gdp_activity.json | sha256sum | cut -c1-16)"
   if [ "$(cat "$STATE/cbr_models.done" 2>/dev/null)" = "$key" ]; then
     echo "Сегодня уже посчитано с этой книгой макропрогноза — пропускаю."; exit 0
   fi
