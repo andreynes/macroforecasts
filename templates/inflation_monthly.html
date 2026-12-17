@@ -1108,9 +1108,10 @@ function initInflationPage() {
       items: CONTRIB_AVG3.bars, rowHeight: 15, labelWidth: 230, valueFmt: fmtPP,
     });
 
-    // 17.12.2026: НЕ CONTRIB_LATEST_LABEL — у водопада данные всегда за последний официальный бюллетень ЦБ (LATEST),
-    // а у CONTRIB_LATEST_LABEL может быть "оценка" за более поздний месяц (своя оценка по группам, см. CLAUDE.md инфляции)
-    document.getElementById('wfLatestTitle').textContent = `Компоненты прироста ИПЦ — ${MONTHS_SHORT[+LATEST.slice(5,7)-1]}. ${LATEST.slice(0,4)}`;
+    // 17.12.2026: НЕ CONTRIB_LATEST_LABEL (там может быть своя «оценка» за более поздний месяц) и НЕ LATEST: водопад —
+    // за последний месяц indicators_cpd.xlsx ЦБ, который выходит раньше бюллетеня (LATEST); месяц — WATERFALL_LATEST.month
+    const wfMonth = WATERFALL_LATEST.month || LATEST;
+    document.getElementById('wfLatestTitle').textContent = `Компоненты прироста ИПЦ — ${MONTHS_SHORT[+wfMonth.slice(5,7)-1]}. ${wfMonth.slice(0,4)}`;
     WaterfallHBar(document.getElementById('chartWfLatest'), {
       segments: WATERFALL_LATEST.segments, rowHeight: 15, labelWidth: 300, valueFmt: fmtPP,
     });
