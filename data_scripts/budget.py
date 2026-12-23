@@ -579,6 +579,13 @@ def build():
                                   "yoy": round((a / b - 1) * 100, 1) if b and key not in ("bal", "nog_bal") else None,
                                   "note": note}
             rows.append(row)
+        # структурный первичный дефицит — только данные Минфина (ОНБНТП): факт прошлых лет, оценка, план; LTM нет
+        sp = plans.get("struct_primary_bal") if kind == "fed" else None
+        if sp:
+            rows.append({"key": "struct_bal", "label": "Структурный первичный дефицит (Минфин)", "level": 1,
+                         "values": {c["key"]: (None if c["kind"] == "ltm" else r1(sp["value"].get(c["key"]))) for c in cols},
+                         "pct_gdp": {c["key"]: (None if c["kind"] == "ltm" else sp["pct_gdp"].get(c["key"])) for c in cols},
+                         "ltm_yoy": None, "ltm_prev": None})
         return {
             "months": ms, "last_month": last, "prelim_month": book["prelim"],
             "og_last_month": max((m for m, v in zip(ms, cum["og"]) if v is not None), default=last),
