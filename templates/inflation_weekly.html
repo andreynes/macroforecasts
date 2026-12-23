@@ -1155,9 +1155,9 @@ function initInflationPage() {
   function BandChart(containerEl, legendEl, opts) {
     // opts: { data, xKey, height, valueFmt, refLines, fillColor, lineColor, downloadName, downloadSheet }
     const W = 1000, H = opts.height || 280;
-    // 23.12.2026: opts.rightSteps — ступенчатый ряд [{date, rate}] (ключевая ставка) на правой оси
+    // 23.12.2026: opts.rightSteps — ступенчатый ряд [{date, rate}] (ключевая ставка) на той же оси, что и коридор
     const RS = Array.isArray(opts.rightSteps) && opts.rightSteps.length ? opts.rightSteps : null;
-    const M = { top: 14, right: RS ? 92 : 52, bottom: 26, left: 42 };  // справа — подпись последнего значения (+ ось ставки)
+    const M = { top: 14, right: 52, bottom: 26, left: 42 };  // справа — место под подпись последнего значения
     const rsAt = (d) => { let v = null; if (RS) for (const st of RS) { if (parseDate(st.date) <= d) v = st.rate; else break; } return v; };
     const innerW = W - M.left - M.right, innerH = H - M.top - M.bottom;
     const valueFmt = opts.valueFmt || fmtPct;
@@ -1201,6 +1201,9 @@ function initInflationPage() {
 
       let allVals = [];
       data.forEach(d => { [d.p20, d.p80, d.mean].forEach(v => { if (v !== null && v !== undefined) allVals.push(v); }); });
+      const rsIn = RS ? RS.filter(st => { const d = parseDate(st.date); return d > x0 && d <= x1; }) : [];
+      const rs0 = RS ? (rsAt(x0) ?? (rsIn[0] ? rsIn[0].rate : null)) : null;
+      if (RS) [rs0, ...rsIn.map(st => st.rate)].forEach(v => { if (v !== null) allVals.push(v); });
       (opts.refLines || []).forEach(rl => allVals.push(rl.value));
       if (allVals.length === 0) allVals = [0, 1];
       // Ось по данным (без обязательного нуля) с небольшим запасом — коридор
@@ -1258,26 +1261,12 @@ function initInflationPage() {
         });
       }
 
-      if (RS) {
-        // правая ось: своя шкала; ступенька — горизонталь до даты решения, затем вертикаль
-        const inRange = RS.filter(st => { const d = parseDate(st.date); return d > x0 && d <= x1; });
-        const v0 = rsAt(x0) ?? (inRange[0] ? inRange[0].rate : null);
-        const vals = [v0, ...inRange.map(st => st.rate)].filter(v => v !== null);
-        if (vals.length) {
-          const rMin = Math.min(...vals), rMax = Math.max(...vals), rPad = (rMax - rMin) * 0.08 || 1;
-          const rt = niceTicks(rMin - rPad, rMax + rPad, 6);
-          const r0 = rt[0], r1 = rt[rt.length - 1];
-          const ry = (v) => M.top + innerH - ((v - r0) / (r1 - r0 || 1)) * innerH;
-          rt.forEach(t => {
-            const lbl = el('text', { x: W - M.right + 50, y: ry(t) + 3, class: 'axis-label', 'text-anchor': 'start', fill: opts.rightColor });
-            lbl.textContent = t.toFixed(Number.isInteger(rt[1] - rt[0]) ? 0 : 1);
-            svg.appendChild(lbl);
-          });
-          let d = `M${xScale(x0).toFixed(2)},${ry(v0 ?? vals[0]).toFixed(2)}`;
-          inRange.forEach(st => { const x = xScale(parseDate(st.date)).toFixed(2); d += `H${x}V${ry(st.rate).toFixed(2)}`; });
-          d += `H${xScale(x1).toFixed(2)}`;
-          svg.appendChild(el('path', { d, fill: 'none', stroke: opts.rightColor, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-        }
+      if (RS && rs0 !== null) {
+        // ступенька: горизонталь до даты решения, затем вертикаль
+        let d = `M${xScale(x0).toFixed(2)},${yScale(rs0).toFixed(2)}`;
+        rsIn.forEach(st => { d += `H${xScale(parseDate(st.date)).toFixed(2)}V${yScale(st.rate).toFixed(2)}`; });
+        d += `H${xScale(x1).toFixed(2)}`;
+        svg.appendChild(el('path', { d, fill: 'none', stroke: opts.rightColor, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
       }
 
       let meanD = '';
@@ -1753,7 +1742,7 @@ function initInflationPage() {
       fillColor: cvar('--band-fill'), edgeColor: cvar('--band-edge'), lineColor: cvar('--band-line'), fillOpacity: 0.45,
       downloadName: 'core_saar_band', downloadSheet: 'Коридор устойчивых компонентов',
       rightSteps: typeof KEY_RATE_STEPS !== 'undefined' ? KEY_RATE_STEPS : null,
-      rightLabel: 'Ключевая ставка (правая ось)', rightColor: cvar('--series-2'),
+      rightLabel: 'Ключевая ставка', rightColor: cvar('--series-2'),
     });
 
     const coreBandCtl = document.getElementById('coreBandCtl');
@@ -2264,7 +2253,7 @@ fetch(INFLATION_DATA_URL, {headers: {'Accept': 'application/json'}})
         e => { window.showDataLoadError(0); throw e; })
   .then(d => {
     ({ITOGO, MODEL_COMPARISON, SAAR_ALL, V5_SAAR, CBR_CMP, RAW_VS_CBR, DECOMP, DECOMP_CORE, DIFFUSION, SAAR_DIST, SAAR_DIST_1W, TRIMMED_CORE, CORE_SAAR_BAND_4W, CORE_SAAR_BAND_1W, CORE_BAND_SERIES_4W, CORE_BAND_SERIES_1W, COMPONENT_HISTORY, REVISIONS, YTD_CUMULATIVE, CATEGORY_WEEKLY} = d);
-    // ключевая ставка для правой оси коридора — дополнение: не загрузилась — график без неё
+    // ключевая ставка на графике коридора (общая ось) — дополнение: не загрузилась — график без неё
     return fetch(KEY_RATE_URL, {headers: {'Accept': 'application/json'}})
       .then(r => r.ok ? r.json() : null, () => null)
       .then(k => { KEY_RATE_STEPS = k && Array.isArray(k.steps) ? k.steps : null; })
