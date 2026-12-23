@@ -963,6 +963,33 @@ def api_inflation_prelim():
     except FileNotFoundError:
         return jsonify({"MONTH_PRELIM": {"months": []}}), 404
 
+# 23.12.2026: ключевая ставка по датам вступления в силу — для правой оси графика устойчивых компонентов
+# (/inflation/weekly). До 2026 г. — решения ЦБ (в книге доходностей история помесячная, на конец месяца),
+# с 2026 г. — ряд сайта (yf.build_key_rate_series: даты заседаний уже реальные). Только факт — по сегодня.
+_KEY_RATE_HISTORY = [
+    ("2022-09-19", 7.5), ("2023-07-24", 8.5), ("2023-08-15", 12.0), ("2023-09-18", 13.0), ("2023-10-30", 15.0),
+    ("2023-12-18", 16.0), ("2024-07-29", 18.0), ("2024-09-16", 19.0), ("2024-10-28", 21.0), ("2025-06-09", 20.0),
+    ("2025-07-28", 18.0), ("2025-09-15", 17.0), ("2025-10-27", 16.5), ("2025-12-22", 16.0),
+]
+
+
+@app.route("/api/key_rate")
+def api_key_rate():
+    steps = [{"date": d, "rate": v} for d, v in _KEY_RATE_HISTORY]
+    today = date.today()
+    try:
+        last = steps[-1]["rate"]
+        for d, v in yf.build_key_rate_series():
+            if d < date(2026, 1, 1) or d > today:
+                continue
+            if abs(float(v) - last) > 1e-9:
+                steps.append({"date": d.isoformat(), "rate": float(v)})
+                last = float(v)
+    except Exception as e:  # книга доходностей недоступна — отдаём историю
+        app.logger.warning("key_rate: %s", e)
+    return jsonify({"steps": steps, "as_of": today.isoformat()})
+
+
 @app.route("/api/inflation/commentary")
 def api_inflation_commentary():
     # Под входом (не в PUBLIC_PATHS). Файл пишет commentary.py в run_add_week.sh (COMMENTARY=1), публикуется

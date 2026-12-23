@@ -489,6 +489,8 @@
 // Данные страницы — data/inflation_weekly.json (на сайт: publish.sh inflation_weekly), загрузка из /api/inflation/weekly.
 let ITOGO, MODEL_COMPARISON, SAAR_ALL, V5_SAAR, CBR_CMP, RAW_VS_CBR, DECOMP, DECOMP_CORE, DIFFUSION, SAAR_DIST, SAAR_DIST_1W, TRIMMED_CORE, CORE_SAAR_BAND_4W, CORE_SAAR_BAND_1W, CORE_BAND_SERIES_4W, CORE_BAND_SERIES_1W, COMPONENT_HISTORY, REVISIONS, YTD_CUMULATIVE, CATEGORY_WEEKLY;
 const INFLATION_DATA_URL = "{{ url_for('api_inflation_weekly') }}";
+const KEY_RATE_URL = "{{ url_for('api_key_rate') }}";
+let KEY_RATE_STEPS = null;
 // «Коротко о неделе» — data/inflation_commentary.json (commentary.py, публикуется в разделе inflation_weekly).
 // Показывается, только если разбор за ту же неделю, что последняя в ITOGO (старый разбор не выводится).
 function loadWeekBrief() {
@@ -1153,7 +1155,10 @@ function initInflationPage() {
   function BandChart(containerEl, legendEl, opts) {
     // opts: { data, xKey, height, valueFmt, refLines, fillColor, lineColor, downloadName, downloadSheet }
     const W = 1000, H = opts.height || 280;
-    const M = { top: 14, right: 52, bottom: 26, left: 42 };  // справа — место под подпись последнего значения
+    // 23.12.2026: opts.rightSteps — ступенчатый ряд [{date, rate}] (ключевая ставка) на правой оси
+    const RS = Array.isArray(opts.rightSteps) && opts.rightSteps.length ? opts.rightSteps : null;
+    const M = { top: 14, right: RS ? 92 : 52, bottom: 26, left: 42 };  // справа — подпись последнего значения (+ ось ставки)
+    const rsAt = (d) => { let v = null; if (RS) for (const st of RS) { if (parseDate(st.date) <= d) v = st.rate; else break; } return v; };
     const innerW = W - M.left - M.right, innerH = H - M.top - M.bottom;
     const valueFmt = opts.valueFmt || fmtPct;
 
@@ -1170,8 +1175,9 @@ function initInflationPage() {
     attachChartTools(containerEl, {
       downloadName: opts.downloadName, downloadSheet: opts.downloadSheet, legend: legendEl,
       getTableData: () => ({
-        headers: ['Дата', 'p20', 'Среднее', 'p80', 'N показателей'],
-        rows: lastData.map(row => [row[opts.xKey], row.p20, row.mean, row.p80, row.n]),
+        headers: ['Дата', 'p20', 'Среднее', 'p80', 'N показателей'].concat(RS ? [opts.rightLabel || 'Правая ось'] : []),
+        rows: lastData.map(row => [row[opts.xKey], row.p20, row.mean, row.p80, row.n]
+          .concat(RS ? [rsAt(parseDate(row[opts.xKey]))] : [])),
       }),
     });
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' });
@@ -1184,7 +1190,7 @@ function initInflationPage() {
     legendEl.innerHTML = `
       <span class="item"><span class="key rect" style="background:${opts.fillColor};opacity:${opts.fillOpacity ?? 0.5}"></span>20–80-й процентиль</span>
       <span class="item"><span class="key" style="background:${opts.lineColor}"></span>Среднее</span>
-    `;
+    ` + (RS ? `<span class="item"><span class="key" style="background:${opts.rightColor}"></span>${opts.rightLabel || 'Правая ось'}</span>` : '');
 
     function render(data) {
       lastData = data;
@@ -1252,6 +1258,28 @@ function initInflationPage() {
         });
       }
 
+      if (RS) {
+        // правая ось: своя шкала; ступенька — горизонталь до даты решения, затем вертикаль
+        const inRange = RS.filter(st => { const d = parseDate(st.date); return d > x0 && d <= x1; });
+        const v0 = rsAt(x0) ?? (inRange[0] ? inRange[0].rate : null);
+        const vals = [v0, ...inRange.map(st => st.rate)].filter(v => v !== null);
+        if (vals.length) {
+          const rMin = Math.min(...vals), rMax = Math.max(...vals), rPad = (rMax - rMin) * 0.08 || 1;
+          const rt = niceTicks(rMin - rPad, rMax + rPad, 6);
+          const r0 = rt[0], r1 = rt[rt.length - 1];
+          const ry = (v) => M.top + innerH - ((v - r0) / (r1 - r0 || 1)) * innerH;
+          rt.forEach(t => {
+            const lbl = el('text', { x: W - M.right + 50, y: ry(t) + 3, class: 'axis-label', 'text-anchor': 'start', fill: opts.rightColor });
+            lbl.textContent = t.toFixed(Number.isInteger(rt[1] - rt[0]) ? 0 : 1);
+            svg.appendChild(lbl);
+          });
+          let d = `M${xScale(x0).toFixed(2)},${ry(v0 ?? vals[0]).toFixed(2)}`;
+          inRange.forEach(st => { const x = xScale(parseDate(st.date)).toFixed(2); d += `H${x}V${ry(st.rate).toFixed(2)}`; });
+          d += `H${xScale(x1).toFixed(2)}`;
+          svg.appendChild(el('path', { d, fill: 'none', stroke: opts.rightColor, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+        }
+      }
+
       let meanD = '';
       data.forEach((row, i) => {
         if (row.mean === null || row.mean === undefined) return;
@@ -1293,7 +1321,7 @@ function initInflationPage() {
           <div class="t-row"><span class="t-name">Среднее</span><span class="t-val">${valueFmt(row.mean)}</span></div>
           <div class="t-row"><span class="t-name">20–80-й процентиль</span><span class="t-val">${valueFmt(row.p20)} … ${valueFmt(row.p80)}</span></div>
           <div class="t-row"><span class="t-name">Число показателей</span><span class="t-val">${row.n}</span></div>
-        `;
+        ` + (RS ? `<div class="t-row"><span class="t-name">${opts.rightLabel || 'Правая ось'}</span><span class="t-val">${valueFmt(rsAt(dates[i]))}</span></div>` : '');
         tooltip.innerHTML = `<div class="t-date">${fmtDateShort(dates[i])}</div>${rows}`;
         tooltip.classList.add('show');
         const tipLeft = (x / W) * clientRect.width;
@@ -1724,6 +1752,8 @@ function initInflationPage() {
       valueFmt: fmtLevel, refLines: CBR_TARGET,
       fillColor: cvar('--band-fill'), edgeColor: cvar('--band-edge'), lineColor: cvar('--band-line'), fillOpacity: 0.45,
       downloadName: 'core_saar_band', downloadSheet: 'Коридор устойчивых компонентов',
+      rightSteps: typeof KEY_RATE_STEPS !== 'undefined' ? KEY_RATE_STEPS : null,
+      rightLabel: 'Ключевая ставка (правая ось)', rightColor: cvar('--series-2'),
     });
 
     const coreBandCtl = document.getElementById('coreBandCtl');
@@ -2234,8 +2264,11 @@ fetch(INFLATION_DATA_URL, {headers: {'Accept': 'application/json'}})
         e => { window.showDataLoadError(0); throw e; })
   .then(d => {
     ({ITOGO, MODEL_COMPARISON, SAAR_ALL, V5_SAAR, CBR_CMP, RAW_VS_CBR, DECOMP, DECOMP_CORE, DIFFUSION, SAAR_DIST, SAAR_DIST_1W, TRIMMED_CORE, CORE_SAAR_BAND_4W, CORE_SAAR_BAND_1W, CORE_BAND_SERIES_4W, CORE_BAND_SERIES_1W, COMPONENT_HISTORY, REVISIONS, YTD_CUMULATIVE, CATEGORY_WEEKLY} = d);
-    initInflationPage();
-    loadWeekBrief();
+    // ключевая ставка для правой оси коридора — дополнение: не загрузилась — график без неё
+    return fetch(KEY_RATE_URL, {headers: {'Accept': 'application/json'}})
+      .then(r => r.ok ? r.json() : null, () => null)
+      .then(k => { KEY_RATE_STEPS = k && Array.isArray(k.steps) ? k.steps : null; })
+      .then(() => { initInflationPage(); loadWeekBrief(); });
   })
   .catch(e => console.error(e));
 </script>
