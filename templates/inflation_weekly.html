@@ -645,7 +645,15 @@ function initInflationPage() {
       }
       node = node.previousElementSibling;
     }
-    return { title: '', subtitle: '' };
+    // 23.12.2026: у карточки нет своего заголовка — берём заголовок раздела над ней; подзаголовок — data-png-sub графика
+    const sub = containerEl.dataset.pngSub || '';
+    node = containerEl.closest('.card')?.previousElementSibling;
+    while (node) {
+      if (node.classList.contains('section-title')) return { title: node.textContent.trim(), subtitle: sub };
+      if (node.classList.contains('card')) break;
+      node = node.previousElementSibling;
+    }
+    return { title: '', subtitle: sub };
   }
 
   function downloadPNG(containerEl, svgEl, filename, legendEl, scale = 2) {
@@ -1724,6 +1732,11 @@ function initInflationPage() {
       { key: '4w', label: '4н SAAR', data: CORE_SAAR_BAND_4W },
     ];
     let currentCoreBandMode = '4w';
+    function setCoreBandPngSub() {
+      document.getElementById('chartCoreBand').dataset.pngSub = 'Недельные данные Росстата (модель v5), '
+        + (currentCoreBandMode === '4w' ? 'скользящий 4-недельный SAAR' : 'SAAR одной недели') + ', % годовых';
+    }
+    setCoreBandPngSub();
     CORE_BAND_MODES.forEach(m => {
       const btn = document.createElement('button');
       btn.textContent = m.label;
@@ -1733,6 +1746,7 @@ function initInflationPage() {
         [...coreBandCtl.children].forEach(b => b.setAttribute('aria-pressed', 'false'));
         btn.setAttribute('aria-pressed', 'true');
         chartCoreBand.render(m.data.filter(r => r.date >= CORE_BAND_FROM));
+        setCoreBandPngSub();
         renderCoreComponent();
       });
       coreBandCtl.appendChild(btn);
