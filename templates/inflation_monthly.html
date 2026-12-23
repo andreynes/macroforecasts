@@ -216,7 +216,7 @@
     </div>
 
     <div class="section-title">Сезонно сглаженный рост цен в устойчивых компонентах, % SAAR</div>
-    <div class="section-note">Диапазон 20–80% перцентиль и среднее по: ИПЦ без плодоовощей/нефтепродуктов/ЖКУ, базовый ИПЦ, базовый ИПЦ без туризма, обе медианы, прирост без 20% волатильных, продовольствие без плодоовощей, непродовольствие без нефтепродуктов, услуги без ЖКУ. С начала 2024 — по 6 метрикам (indicators_cpd.xlsx); с августа 2025 — по всем 9 (медианы/триммированное среднее из бюллетеней ЦБ, в старых выпусках не парсятся). Последний месяц, пока его нет у ЦБ, — те же 9 метрик из своей оценки (колонка-оценка табл. 1).</div>
+    <div class="section-note">Диапазон 20–80% перцентиль и среднее по: ИПЦ без плодоовощей/нефтепродуктов/ЖКУ, базовый ИПЦ, базовый ИПЦ без туризма, обе медианы, прирост без 20% волатильных, продовольствие без плодоовощей, непродовольствие без нефтепродуктов, услуги без ЖКУ. С начала 2024 — по 6 метрикам (indicators_cpd.xlsx); с августа 2025 — по всем 9 (медианы/триммированное среднее из бюллетеней ЦБ, в старых выпусках не парсятся). Последний месяц, пока его нет у ЦБ, — те же 9 метрик из своей оценки (колонка-оценка табл. 1); месяц, по которому есть только недельные данные Росстата, — предварительно из неделек (столбец со «*» в табл. 1), после выхода данных ЦБ заменится.</div>
     <div class="card">
       <div class="legend" id="legendCoreBand"></div>
       <div class="chart-box" id="chartCoreBand"></div>
@@ -310,6 +310,28 @@ const INFLATION_DATA_URL = "{{ url_for('api_inflation_monthly') }}";
 const INFLATION_PRELIM_URL = "{{ url_for('api_inflation_prelim') }}";
 let PRELIM_NOTE = '';
 
+// 23.12.2026: точка «устойчивых компонентов» за месяц, которого ещё нет у ЦБ, — по оценке из неделек (MONTH_PRELIM):
+// те же 9 метрик и та же формула, что build_core_saar_band (20/80 перцентиль — линейная интерполяция, как numpy; среднее).
+const CORE_PRELIM_METRICS = ['без плодоовощей, нефтепродуктов и ЖКУ', 'Базовый ИПЦ', 'базовый ИПЦ без туризма',
+  'продовольственные товары без плодоовощей', 'непродовольственные товары без нефтепродуктов', 'услуги без ЖКУ',
+  'Медиана (с учетом весов)', 'Медиана (без учета весов)', 'Прирост цен без 20% волатильных компонентов'];
+function addPrelimCoreBand(P) {
+  if (!Array.isArray(CORE_SAAR_BAND) || !CORE_SAAR_BAND.length) return;
+  const pct = (a, q) => { const r = q * (a.length - 1), lo = Math.floor(r), hi = Math.ceil(r); return a[lo] + (a[hi] - a[lo]) * (r - lo); };
+  const r2 = (v) => Math.round(v * 100) / 100;
+  ((P && P.months) || []).forEach(m => {
+    const date = m.month + '-01';
+    if (date <= CORE_SAAR_BAND[CORE_SAAR_BAND.length - 1].date) return;
+    const vals = CORE_PRELIM_METRICS.map(k => m.rows && m.rows[k] ? m.rows[k].saar : null)
+      .filter(v => typeof v === 'number' && isFinite(v)).sort((a, b) => a - b);
+    if (vals.length < 6) return;
+    const [ly, lm, ld] = m.last_week.split('-');
+    CORE_SAAR_BAND.push({ date, p20: r2(pct(vals, 0.2)), p80: r2(pct(vals, 0.8)),
+      mean: r2(vals.reduce((a, b) => a + b, 0) / vals.length), n: vals.length,
+      prelim: `оценка по неделькам: ${m.weeks} нед. по ${ld}.${lm}.${ly}` });
+  });
+}
+
 // 03.12.2026: столбцы «оценка по недельным данным» для месяцев, которых ещё нет у ЦБ (вставляются перед «ср. 3 мес.»)
 function addPrelimColumns(P) {
   const MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -335,6 +357,7 @@ function addPrelimColumns(P) {
     const mmTo = mt && +mt[2] < mEnd ? `, % м/м — с 1-го по ${mt[2]}.${mt[1]}` : '';
     parts.push(`${label.slice(0, -1)} — ${m.weeks} нед. по ${ld}.${lm}.${ly}${mmTo}`);
   });
+  addPrelimCoreBand(P);
   PRELIM_NOTE = `* Предварительная оценка по недельным данным Росстата (${parts.join('; ')}): модель v5, калибровка к месячным `
     + 'рядам ЦБ (медианы — без калибровки); секции целиком — взвешенная сумма частей; «без 20% волатильных» — по позициям '
     + 'корзины модели (исключены 20% веса с наибольшей дисперсией за 3 мес., как у ЦБ) с поправкой на средний разрыв с ЦБ '
@@ -640,7 +663,8 @@ function initInflationPage() {
         ['80% перцентиль', row[opts.highKey]],
       ].map(([name, v]) => `<div class="t-row"><span class="t-name">${name}</span><span class="t-val">${valueFmt(v)}</span></div>`).join('');
       const nNote = row.n !== undefined ? `<div class="t-row"><span class="t-name">Метрик</span><span class="t-val">${row.n}</span></div>` : '';
-      tooltip.innerHTML = `<div class="t-date">${MONTHS_SHORT[dates[i].getMonth()]} ${dates[i].getFullYear()}</div>${rows}${nNote}`;
+      const pNote = row.prelim ? `<div class="t-row"><span class="t-name">${row.prelim}</span></div>` : '';
+      tooltip.innerHTML = `<div class="t-date">${MONTHS_SHORT[dates[i].getMonth()]} ${dates[i].getFullYear()}</div>${rows}${nNote}${pNote}`;
       tooltip.classList.add('show');
       tooltip.style.left = (x / W) * clientRect.width + 'px';
       tooltip.style.top = (M.top / H) * clientRect.height + 'px';
