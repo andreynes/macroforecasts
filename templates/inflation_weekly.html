@@ -1710,8 +1710,9 @@ function initInflationPage() {
       ],
       refLines: CBR_TARGET, downloadName: 'trimmed_core', downloadSheet: 'Альт. базовая инфляция',
     });
+    const CORE_BAND_FROM = '2024-01-01';  // 23.12.2026: коридор — с января 2024, как месячный график
     const chartCoreBand = BandChart(document.getElementById('chartCoreBand'), document.getElementById('legendCoreBand'), {
-      data: filterByRange(CORE_SAAR_BAND_4W, 24), xKey: 'date', height: 280,
+      data: CORE_SAAR_BAND_4W.filter(r => r.date >= CORE_BAND_FROM), xKey: 'date', height: 280,
       valueFmt: fmtLevel, refLines: CBR_TARGET,
       fillColor: cvar('--band-fill'), edgeColor: cvar('--band-edge'), lineColor: cvar('--band-line'), fillOpacity: 0.45,
       downloadName: 'core_saar_band', downloadSheet: 'Коридор устойчивых компонентов',
@@ -1731,7 +1732,7 @@ function initInflationPage() {
         currentCoreBandMode = m.key;
         [...coreBandCtl.children].forEach(b => b.setAttribute('aria-pressed', 'false'));
         btn.setAttribute('aria-pressed', 'true');
-        chartCoreBand.render(filterByRange(m.data, 24));
+        chartCoreBand.render(m.data.filter(r => r.date >= CORE_BAND_FROM));
         renderCoreComponent();
       });
       coreBandCtl.appendChild(btn);
