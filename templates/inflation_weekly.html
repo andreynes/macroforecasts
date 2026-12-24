@@ -15,6 +15,8 @@
     --series-2:       #eb6834; /* SAAR 13-нед */
     --series-3:       #1baf7a; /* ЦБ официальный SAAR */
     --series-4:       #eda100; /* сырая (без калибровки) SA */
+    --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
+    --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #ec4647; /* разложение устойчивых компонентов */
     --stat-good:      #0ca30c;
     --stat-critical:  #d03b3b;
     --wf-pos:         #e34948; /* положительный вклад в водопаде */
@@ -44,6 +46,8 @@
       --series-2:       #d95926;
       --series-3:       #199e70;
       --series-4:       #c98500;
+      --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05;
+      --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef; --cat-8: #eb6263;
       --stat-good:      #0ca30c;
       --stat-critical:  #e66767;
       --wf-pos:         #e66767;
@@ -72,6 +76,8 @@
     --series-2:       #d95926;
     --series-3:       #199e70;
     --series-4:       #c98500;
+    --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05;
+    --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef; --cat-8: #eb6263;
     --stat-good:      #0ca30c;
     --stat-critical:  #e66767;
     --wf-pos:         #e66767;
@@ -356,6 +362,13 @@
       <div class="chart-box" id="chartCoreComponent"></div>
     </div>
 
+    <div class="section-title">Вклад компонентов в устойчивую инфляцию, п.п. SAAR</div>
+    <div class="section-note">Показатель «ИПЦ без плодоовощей, нефтепродуктов и ЖКУ» (линия; скользящий 4-недельный SAAR, модель v5, калибровка к ЦБ) разложен на вклады групп ЦБ: доля группы в этом наборе (вес на дату) × её 4-недельный SAAR. Расхождение суммы групп с показателем (каждая группа калибруется к своему ряду ЦБ отдельно) разнесено по группам пропорционально весу. В XLSX — все 41 группа.</div>
+    <div class="card">
+      <div class="legend" id="legendCoreDecomp"></div>
+      <div class="chart-box" id="chartCoreDecomp" data-png-sub="Недельные данные Росстата (модель v5), скользящий 4-недельный SAAR, п.п."></div>
+    </div>
+
     <div class="section-title">Разложение недельного прироста ИПЦ на компоненты</div>
     <div class="section-note" id="decompNote"></div>
 
@@ -487,7 +500,7 @@
 
 <script>
 // Данные страницы — data/inflation_weekly.json (на сайт: publish.sh inflation_weekly), загрузка из /api/inflation/weekly.
-let ITOGO, MODEL_COMPARISON, SAAR_ALL, V5_SAAR, CBR_CMP, RAW_VS_CBR, DECOMP, DECOMP_CORE, DIFFUSION, SAAR_DIST, SAAR_DIST_1W, TRIMMED_CORE, CORE_SAAR_BAND_4W, CORE_SAAR_BAND_1W, CORE_BAND_SERIES_4W, CORE_BAND_SERIES_1W, COMPONENT_HISTORY, REVISIONS, YTD_CUMULATIVE, CATEGORY_WEEKLY;
+let ITOGO, MODEL_COMPARISON, SAAR_ALL, V5_SAAR, CBR_CMP, RAW_VS_CBR, DECOMP, DECOMP_CORE, DIFFUSION, SAAR_DIST, SAAR_DIST_1W, TRIMMED_CORE, CORE_SAAR_BAND_4W, CORE_SAAR_BAND_1W, CORE_BAND_SERIES_4W, CORE_BAND_SERIES_1W, CORE_DECOMP_4W, COMPONENT_HISTORY, REVISIONS, YTD_CUMULATIVE, CATEGORY_WEEKLY;
 const INFLATION_DATA_URL = "{{ url_for('api_inflation_weekly') }}";
 const KEY_RATE_URL = "{{ url_for('api_key_rate') }}";
 let KEY_RATE_STEPS = null;
@@ -1595,6 +1608,117 @@ function initInflationPage() {
     return { render };
   }
 
+  // ---------- Вклады в показатель: столбцы с накоплением (+/−) и линия итога (24.12.2026) ----------
+  function ContribStackChart(containerEl, legendEl, opts) {
+    // opts: { data, xKey, series: [{key,label,color}], totalKey, totalLabel, height, downloadName, getTableData }
+    const W = 1000, H = opts.height || 320;
+    const M = { top: 14, right: 14, bottom: 24, left: 42 };
+    const innerW = W - M.left - M.right, innerH = H - M.top - M.bottom;
+    const svgns = 'http://www.w3.org/2000/svg';
+    function el(tag, attrs) {
+      const e = document.createElementNS(svgns, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      return e;
+    }
+    const f2 = (v) => (v === null || v === undefined) ? '—' : v.toFixed(2);
+    containerEl.innerHTML = '';
+    containerEl.style.position = 'relative';
+    attachChartTools(containerEl, { downloadName: opts.downloadName, downloadSheet: opts.downloadSheet, legend: legendEl,
+      getTableData: opts.getTableData });
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' });
+    containerEl.appendChild(svg);
+    const tooltip = document.createElement('div');
+    tooltip.className = 'tooltip';
+    containerEl.appendChild(tooltip);
+
+    legendEl.innerHTML = '';
+    opts.series.forEach(s => {
+      const item = document.createElement('span');
+      item.className = 'item';
+      item.innerHTML = `<span class="key rect" style="background:${s.color}"></span>${s.label}`;
+      legendEl.appendChild(item);
+    });
+    const totItem = document.createElement('span');
+    totItem.className = 'item';
+    totItem.innerHTML = `<span class="key" style="background:var(--text-primary)"></span>${opts.totalLabel}`;
+    legendEl.appendChild(totItem);
+
+    const data = opts.data;
+    const n = data.length;
+    const dates = data.map(d => parseDate(d[opts.xKey]));
+    const slot = innerW / (n || 1);
+    const barW = Math.max(1, slot * 0.78);
+    let lo = 0, hi = 0;
+    data.forEach(row => {
+      let p = 0, q = 0;
+      opts.series.forEach(s => { const v = row[s.key]; if (v > 0) p += v; else if (v < 0) q += v; });
+      hi = Math.max(hi, p, row[opts.totalKey] ?? 0); lo = Math.min(lo, q, row[opts.totalKey] ?? 0);
+    });
+    const pad = (hi - lo) * 0.06 || 1;
+    const ticks = niceTicks(lo - pad, hi + pad, 6);
+    const yMin = ticks[0], yMax = ticks[ticks.length - 1];
+    const yScale = (v) => M.top + innerH - ((v - yMin) / (yMax - yMin || 1)) * innerH;
+    ticks.forEach(t => {
+      const y = yScale(t);
+      svg.appendChild(el('line', { x1: M.left, x2: W - M.right, y1: y, y2: y, class: t === 0 ? 'baseline' : 'gridline' }));
+      const lbl = el('text', { x: M.left - 8, y: y + 3, class: 'axis-label', 'text-anchor': 'end' });
+      lbl.textContent = t.toFixed(0);
+      svg.appendChild(lbl);
+    });
+    // подписи оси X — первые недели кварталов
+    let lastQ = null;
+    dates.forEach((d, i) => {
+      const q = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3);
+      if (q === lastQ) return;
+      lastQ = q;
+      if (d.getMonth() % 3 !== 0 && i !== 0) return;
+      const lbl = el('text', { x: M.left + slot * (i + 0.5), y: H - 6, class: 'axis-label', 'text-anchor': 'middle' });
+      lbl.textContent = MONTHS_SHORT[d.getMonth()] + " '" + String(d.getFullYear()).slice(2);
+      svg.appendChild(lbl);
+    });
+    data.forEach((row, i) => {
+      const x = M.left + slot * i + (slot - barW) / 2;
+      let posCum = 0, negCum = 0;
+      opts.series.forEach(s => {
+        const v = row[s.key];
+        if (v === null || v === undefined || v === 0) return;
+        let y0, y1;
+        if (v > 0) { y0 = yScale(posCum); y1 = yScale(posCum + v); posCum += v; }
+        else { y0 = yScale(negCum + v); y1 = yScale(negCum); negCum += v; }
+        svg.appendChild(el('rect', { x, y: y1, width: barW, height: Math.max(y0 - y1, 0.3), fill: s.color }));
+      });
+    });
+    let totalD = '';
+    data.forEach((row, i) => {
+      const v = row[opts.totalKey];
+      if (v === null || v === undefined) return;
+      totalD += (totalD === '' ? 'M' : 'L') + (M.left + slot * (i + 0.5)).toFixed(2) + ',' + yScale(v).toFixed(2);
+    });
+    svg.appendChild(el('path', { d: totalD, fill: 'none', stroke: 'var(--text-primary)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    const cross = el('line', { x1: 0, x2: 0, y1: M.top, y2: M.top + innerH, stroke: 'var(--text-muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: 0 });
+    svg.appendChild(cross);
+
+    data.forEach((row, i) => {
+      const hit = el('rect', { x: M.left + slot * i, y: M.top, width: slot, height: innerH, fill: 'transparent' });
+      hit.addEventListener('pointermove', (e) => {
+        const cRect = containerEl.getBoundingClientRect();
+        const cx = M.left + slot * (i + 0.5);
+        cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('opacity', 1);
+        let rows = `<div class="t-row"><span class="t-name"><b>${opts.totalLabel}</b></span><span class="t-val"><b>${f2(row[opts.totalKey])}</b></span></div>`;
+        opts.series.slice().reverse().forEach(s => {
+          rows += `<div class="t-row"><span><span style="background:${s.color};width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:4px;"></span>${s.label}</span><span class="t-val">${f2(row[s.key])}</span></div>`;
+        });
+        tooltip.innerHTML = `<div class="t-date">Неделя по ${fmtDateShort(dates[i])}</div>${rows}`;
+        tooltip.classList.add('show');
+        const px = (e.clientX - cRect.left);
+        tooltip.style.left = (px > cRect.width * 0.6 ? px - 200 : px + 12) + 'px';
+        tooltip.style.top = '0px';
+      });
+      hit.addEventListener('pointerleave', () => { tooltip.classList.remove('show'); cross.setAttribute('opacity', 0); });
+      svg.appendChild(hit);
+    });
+  }
+
   // ---------- Range filter ----------
   const RANGES = [
     { key: '6m', label: '6 мес', months: 6 },
@@ -1744,6 +1868,28 @@ function initInflationPage() {
       rightSteps: typeof KEY_RATE_STEPS !== 'undefined' ? KEY_RATE_STEPS : null,
       rightLabel: 'Ключевая ставка', rightColor: cvar('--series-2'),
     });
+
+    // 24.12.2026: вклад компонентов в «без плодоовощей, нефтепродуктов и ЖКУ» (4-нед. SAAR)
+    if (typeof CORE_DECOMP_4W !== 'undefined' && CORE_DECOMP_4W && CORE_DECOMP_4W.rows) {
+      const cd = CORE_DECOMP_4W;
+      const cdFrom = cd.rows.findIndex(r => r.date >= CORE_BAND_FROM);
+      const cdRows = cd.rows.slice(Math.max(cdFrom, 0));
+      const cdSeries = cd.buckets.map((b, i) => ({ key: b.key, label: b.label, color: cvar('--cat-' + (i + 1)) }));
+      const cdGroups = cd.buckets.flatMap(b => b.groups);
+      ContribStackChart(document.getElementById('chartCoreDecomp'), document.getElementById('legendCoreDecomp'), {
+        data: cdRows, xKey: 'date', series: cdSeries, totalKey: 'line', height: 320,
+        totalLabel: 'Без плодоовощей, нефтепродуктов и ЖКУ, % SAAR',
+        downloadName: 'vklad_ustoichivyh_komponent', downloadSheet: 'Вклады',
+        getTableData: () => ({
+          headers: ['Неделя', 'Без плодоовощей, нефтепродуктов и ЖКУ, % SAAR', ...cd.buckets.map(b => b.label + ', п.п.'),
+                    ...cdGroups.map(g => g + ', п.п.')],
+          rows: cdRows.map(r => {
+            const j = cd.rows.indexOf(r);
+            return [r.date, r.line ?? null, ...cd.buckets.map(b => r[b.key]), ...cdGroups.map(g => (cd.groups[g] || [])[j] ?? null)];
+          }),
+        }),
+      });
+    }
 
     const coreBandCtl = document.getElementById('coreBandCtl');
     const CORE_BAND_MODES = [
@@ -2252,7 +2398,7 @@ fetch(INFLATION_DATA_URL, {headers: {'Accept': 'application/json'}})
   .then(r => { if (!r.ok) { window.showDataLoadError(r.status); throw new Error('HTTP ' + r.status); } return r.json(); },
         e => { window.showDataLoadError(0); throw e; })
   .then(d => {
-    ({ITOGO, MODEL_COMPARISON, SAAR_ALL, V5_SAAR, CBR_CMP, RAW_VS_CBR, DECOMP, DECOMP_CORE, DIFFUSION, SAAR_DIST, SAAR_DIST_1W, TRIMMED_CORE, CORE_SAAR_BAND_4W, CORE_SAAR_BAND_1W, CORE_BAND_SERIES_4W, CORE_BAND_SERIES_1W, COMPONENT_HISTORY, REVISIONS, YTD_CUMULATIVE, CATEGORY_WEEKLY} = d);
+    ({ITOGO, MODEL_COMPARISON, SAAR_ALL, V5_SAAR, CBR_CMP, RAW_VS_CBR, DECOMP, DECOMP_CORE, DIFFUSION, SAAR_DIST, SAAR_DIST_1W, TRIMMED_CORE, CORE_SAAR_BAND_4W, CORE_SAAR_BAND_1W, CORE_BAND_SERIES_4W, CORE_BAND_SERIES_1W, CORE_DECOMP_4W, COMPONENT_HISTORY, REVISIONS, YTD_CUMULATIVE, CATEGORY_WEEKLY} = d);
     // ключевая ставка на графике коридора (общая ось) — дополнение: не загрузилась — график без неё
     return fetch(KEY_RATE_URL, {headers: {'Accept': 'application/json'}})
       .then(r => r.ok ? r.json() : null, () => null)
