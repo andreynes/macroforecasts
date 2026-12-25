@@ -153,16 +153,24 @@
     // объёмы ЦБ известны до конца полугодия; дальше — предварительная оценка по данным ФНБ
     const cbrNext = cn ? `Объёмы ЦБ определены до ${cn.end}. С ${cn.first} будут другие (ЦБ объявит в конце полугодия); предварительно ≈<b>${sg(cn.net, 2)}</b> в день: регулярные ${sg(cn.reg, 2)} (нетто-вложения ФНБ за ${cn.fnb_half} ${sg(cn.fnb_net, 0)} млрд${cn.complete ? "" : ` по ${cn.fnb_upto}`})${cn.sale == null ? "" : cn.sale > 0 ? `, нерегулярные ${sg(cn.irr, 2)} (траты ФНБ на дефицит вне бюджетного правила в ${cn.sale_year} г. ${nf(cn.sale, 0)} млрд — равными долями в ${cn.sale_year + 1} г.)` : `, нерегулярные ≈0 (ФНБ в ${cn.sale_year} г. продавался только по бюджетному правилу: ${nf(cn.sale_all, 0)} млрд при продажах по правилу ≈${nf(cn.sale_bp, 0)})`}` : "";
     if (h) {
-      const cbrDay = h.cbr ? h.cbr.reg + h.cbr.irr : 0, net = h.day + cbrDay;
+      // ЦБ: объявленные объёмы, а если период операций за их пределами — предварительная оценка (cbr_next)
+      const cb = h.cbr ? { reg: h.cbr.reg, irr: h.cbr.irr, est: false } : (cn ? { reg: cn.reg, irr: cn.irr, est: true } : null);
+      const cbrDay = cb ? cb.reg + cb.irr : 0, net = h.day + cbrDay;
       $("ngdHero").innerHTML = `
         <div class="col-12 col-lg-6">
           <div class="ngd-eyebrow mb-2">Операции на валютном рынке · Минфин + Банк России · прогноз</div>
+          <div class="ngd-period mb-2">с ${h.start} по ${h.end}</div>
+          <div class="text-secondary small mb-1">Минфин по бюджетному правилу</div>
+          <div class="d-flex align-items-baseline flex-wrap gap-3 mb-1">
+            <span class="ngd-big fc">${sg(h.day, 1)}</span><span class="text-secondary">млрд ₽ в день · ${h.day >= 0 ? "покупка" : "продажа"} валюты</span>
+          </div>
+          <div class="text-secondary small mb-2">всего ${sg(h.total, 1)} млрд ₽ · ${h.n} раб. дн. · объявление Минфина ${h.announce}</div>
+          ${h.band50 ? `<div class="mb-3">Диапазон: <b>${sg(h.band50[0] / h.n, 1)} … ${sg(h.band50[1] / h.n, 1)}</b> млрд ₽ в день с вероятностью 50%, ${sg(h.band80[0] / h.n, 1)} … ${sg(h.band80[1] / h.n, 1)} — 80% <span class="text-secondary small">(по ошибкам прогноза Минфина за ${h.band_n} мес.)</span></div>` : ""}
+          ${cb ? `<div class="text-secondary small mb-1">Итого нетто на рынке · Минфин + Банк России${cb.est ? " (ЦБ — предварительная оценка)" : ""}</div>
           <div class="d-flex align-items-baseline flex-wrap gap-3 mb-1">
             <span class="ngd-big fc">${sg(net, 1)}</span><span class="text-secondary">млрд ₽ в день · ${net >= 0 ? "покупка" : "продажа"} валюты</span>
           </div>
-          <div class="ngd-period mb-2">с ${h.start} по ${h.end}</div>
-          <div class="text-secondary small mb-2">Минфин ${sg(h.day, 2)}${h.cbr ? ` · ЦБ регулярные ${sg(h.cbr.reg, 2)} · ЦБ нерегулярные ${sg(h.cbr.irr, 2)}` : ""} млрд ₽ в день · ${h.n} раб. дн. · объявление Минфина ${h.announce}</div>
-          ${h.band50 ? `<div class="mb-2">Диапазон: <b>${sg(h.band50[0] / h.n + cbrDay, 1)} … ${sg(h.band50[1] / h.n + cbrDay, 1)}</b> млрд ₽ в день с вероятностью 50%, ${sg(h.band80[0] / h.n + cbrDay, 1)} … ${sg(h.band80[1] / h.n + cbrDay, 1)} — 80% <span class="text-secondary small">(по ошибкам прогноза Минфина за ${h.band_n} мес.)</span></div>` : ""}
+          <div class="text-secondary small mb-2">ЦБ: регулярные ${sg(cb.reg, 2)} · нерегулярные ${sg(cb.irr, 2)} млрд ₽ в день</div>` : ""}
           <div class="ngd-assume">Пока оценено: ${h.flags.filter(f => f.warn).map(f => f.text).join(" · ")}</div>
         </div>
         <div class="col-12 col-lg-6 ngd-bridge">
@@ -173,7 +181,7 @@
           <div class="ngd-row"><span>Корректировка за ${h.prev_acc || "прошлый месяц"}</span><span class="ngd-num">${sg(h.corr)}</span></div>
           <div class="ngd-assume">${h.corr_note ? h.corr_note + (h.corr_ndd ? ` + досчёт НДД ${sg(h.corr_ndd, 0)}` : "") : `50% нашего пересмотра ${sg(h.revision_full, 0)}${h.corr_ndd ? ` + досчёт НДД ${sg(h.corr_ndd, 0)}` : ""}${h.scen && h.F_non_prev != null && h.b_prev != null ? `. Риск: превышение за ${h.prev_acc} ${sg(h.F_non_prev - h.b_prev, 0)} вместо ожидавшихся Минфином ${sg(h.anchor, 0)} → ${sg((h.exp + h.scen.corr + h.corr_ndd) / h.n, 1)} в день` : ""}`}</div>
           <div class="ngd-row sum"><span>Минфин · ${sg(h.day, 2)} в день</span><span class="ngd-num">${sg(h.total)}</span></div>
-          ${h.cbr ? `<div class="ngd-row"><span>ЦБ в день: регулярные ${sg(h.cbr.reg, 2)}, нерегулярные ${sg(h.cbr.irr, 2)}</span><span class="ngd-num">${sg(h.cbr.reg + h.cbr.irr, 2)}</span></div>
+          ${cb ? `<div class="ngd-row"><span>ЦБ в день${cb.est ? " (оценка)" : ""}: регулярные ${sg(cb.reg, 2)}, нерегулярные ${sg(cb.irr, 2)}</span><span class="ngd-num">${sg(cbrDay, 2)}</span></div>
           <div class="ngd-assume">${cbrNext || `до ${h.cbr_end || "конца полугодия"}; новые объёмы ЦБ объявит в конце полугодия`}</div>
           <div class="ngd-row sum"><span>Итого на рынке, в день</span><span class="ngd-num">${sg(net, 2)}</span></div>` : ""}
           <div class="ngd-note">Средняя ошибка метода на истории: ±${nf(D.mae_fx)} млрд за месяц (${D.n_fx} мес.).</div>
